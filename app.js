@@ -203,10 +203,24 @@ function ensureMap() {
     document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
   };
   // nicht auf "load" warten: das kommt erst, wenn alle Kacheln da sind
-  // Während des Flugs: Zoomen und Neigen merken, Verschieben mit dem Finger pausiert den Flug
-  map.on("zoomend", () => { if (FO.playing) FO.zoom = map.getZoom(); });
-  map.on("pitchend", () => { if (FO.playing) FO.pitch = map.getPitch(); });
-  map.on("dragstart", () => { if (FO.playing) pause(); });
+  // Während des Flugs darf der Nutzer frei zoomen, neigen und verschieben.
+  // Solange ein Finger auf der Karte ist, bewegt der Flug die Kamera nicht.
+  // Nach dem Verschieben folgt die Kamera nicht mehr, bis "Folgen" getippt wird.
+  const cont = map.getContainer();
+  let wheelT = 0;
+  const start = e => {
+    if (e.type !== "wheel") FO.down = true;
+    if (!FO.touch) { FO.touch = true; FO.dragged = false; FO.multi = false; }
+    if (e.touches && e.touches.length > 1) FO.multi = true;
+  };
+  cont.addEventListener("touchstart", start, { passive: true });
+  cont.addEventListener("mousedown", start);
+  map.on("dragstart", () => { FO.dragged = true; });
+  cont.addEventListener("wheel", e => { start(e); clearTimeout(wheelT); wheelT = setTimeout(waitEnd, 400); }, { passive: true });
+  // Geste vorbei, wenn kein Finger mehr auf der Karte ist und der Schwung ausgelaufen ist
+  const waitEnd = () => { if (FO.down) return; if (map.isMoving()) setTimeout(waitEnd, 100); else endTouch(); };
+  const up = e => { if (!e.touches || e.touches.length === 0) { FO.down = false; setTimeout(waitEnd, 50); } };
+  cont.addEventListener("touchend", up); cont.addEventListener("touchcancel", up); window.addEventListener("mouseup", up);
   map.on("load", init); map.on("styledata", init);
   const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
 }
@@ -236,14 +250,14 @@ function drawRoute() {
     el.onclick = ev => { ev.stopPropagation(); gotoSpot(s, false); };
     const q = p[s.iBest]; return new maplibregl.Marker({ element: el }).setLngLat([q[0], q[1]]).addTo(map);
   });
-  if (!me) { const el = document.createElement("div"); el.style.cssText = "width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #1d5fa8;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
+  if (!me) { const el = document.createElement("div"); el.style.cssText = "pointer-events:none;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #1d5fa8;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
   me.setLngLat([p[0][0], p[0][1]]).addTo(map);
   FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
   map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 60, bottom: 140, left: 30, right: 60 }, pitch: 55, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
 }
 
-const FO = { zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
+const FO = { follow: true, touch: false, zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
 const SPEEDS = [0.5, 1, 2, 4], BASE = 60; // m pro Sekunde bei 1×
 function total() { const p = S.route.pts; return p[p.length - 1][F.dist]; }
 function at(d) {
@@ -260,10 +274,25 @@ function camera(dt) {
   let d = ((target - FO.bearing + 540) % 360) - 180;
   FO.bearing = (FO.bearing + d * Math.min(1, dt * 1.2) + 360) % 360;
   me.setLngLat([c[0], c[1]]);
+  updRead();
+  // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
+  if (FO.touch || !FO.follow) return;
   // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
   S.map.jumpTo({ center: [c[0], c[1]], bearing: FO.bearing });
-  updRead();
 }
+function endTouch() {
+  if (!FO.touch) return;
+  FO.touch = false;
+  if (!S.map || !mapReady) return;
+  FO.zoom = S.map.getZoom(); FO.pitch = S.map.getPitch();
+  // Verschieben mit einem Finger (oder der Maus) löst die Kamera von der Route; Zoomen mit zwei Fingern nicht
+  if (FO.follow && FO.dragged && !FO.multi) {
+    const c = at(FO.s), pt = S.map.project([c[0], c[1]]), cv = S.map.getCanvas();
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (Math.hypot(pt.x - w / 2, pt.y - h / 2) > Math.min(w, h) * 0.15) setFollow(false);
+  }
+}
+function setFollow(on) { FO.follow = on; $("#follow").hidden = on; if (on) FO.bearing = null; }
 function updRead() {
   if (!S.route) return; const c = at(FO.s);
   $("#read").innerHTML = `${(FO.s / 1000).toFixed(1).replace(".", ",")} / ${(total() / 1000).toFixed(1).replace(".", ",")} km<br>${L.fmtM(c[2])}`;
@@ -284,15 +313,16 @@ function tick(ts) {
 function play() {
   if (!S.map || !mapReady) return;
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
-  FO.playing = true; FO.last = 0; FO.bearing = null; $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
+  FO.playing = true; FO.last = 0; FO.bearing = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
   S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
   setTimeout(() => requestAnimationFrame(tick), 1500);
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
 $("#play").onclick = () => FO.playing ? pause() : play();
+$("#follow").onclick = () => { setFollow(true); if (mapReady) { const c = at(FO.s); S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, duration: 800 }); } };
 $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
-$("#pos").oninput = e => { pause(); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
+$("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
   const st = $("#stop");
   st.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><div><b>Stelle ${s.nr}</b> · km ${(s.from / 1000).toFixed(1).replace(".", ",")} · ${L.fmtM(s.ele)}</div>

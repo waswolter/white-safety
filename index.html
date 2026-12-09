@@ -14,6 +14,7 @@
 :root{--ink:#0f2333;--paper:#f4f7f9;--snow:#fff;--line:#d5dee5;--muted:#5b6d7b;--blue:#1d5fa8;--red:#c8231e;--orange:#e98a15;
   --r:14px;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;overflow:hidden}
 header{background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:12px}
@@ -93,6 +94,7 @@ a{color:var(--blue)}
       <div class="ctrl">
         <button class="btn" id="play" aria-label="Fly-over starten">▶</button>
         <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position auf der Route">
+        <button class="btn sec" id="follow" hidden aria-label="Kamera folgt wieder der Route">◎ Folgen</button>
         <button class="btn sec" id="speed" aria-label="Geschwindigkeit">1×</button>
         <div class="read" id="read">–</div>
       </div>
