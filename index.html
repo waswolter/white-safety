@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>White Safety</title>
+<meta name="theme-color" content="#0f2333">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{--ink:#0f2333;--paper:#f4f7f9;--snow:#fff;--line:#d5dee5;--muted:#5b6d7b;--blue:#1d5fa8;--red:#c8231e;--orange:#e98a15;
+  --r:14px;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;overflow:hidden}
+header{background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.01em}
+header .sub{font-size:13px;opacity:.75;margin-left:auto;text-align:right;max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;overflow-y:auto;padding:16px 16px 24px;display:none}
+.view.on{display:block}
+#v-map{padding:0;display:none}#v-map.on{display:block}
+nav{display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:9px 2px 8px;font:600 12px/1.2 inherit;color:var(--muted);min-height:52px}
+nav button[aria-current=true]{color:var(--blue)}
+nav button span{display:block;font-size:19px;line-height:1.1}
+h2{font-size:22px;margin:4px 0 10px;line-height:1.15}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.card{background:var(--snow);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0}
+.tour{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.tour[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset}
+.tour b{font-size:17px}
+.routes{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.rbtn{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;font:inherit;text-align:left;min-height:44px;cursor:pointer}
+.rbtn[aria-pressed=true]{background:#e7f0fa;border-color:var(--blue)}
+.tag{font-size:12px;font-weight:700;padding:2px 7px;border-radius:99px;background:#e6ecf0;white-space:nowrap}
+.tag.up{background:#dbe9f7;color:#164b85}.tag.down{background:#f3e3d0;color:#7a4a0c}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--blue);color:#fff;font:600 16px inherit;cursor:pointer}
+.btn.sec{background:#e6ecf0;color:var(--ink)}
+.btn:focus-visible,.rbtn:focus-visible,nav button:focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+.lvl{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:6px;font-weight:800;color:#000}
+.l1{background:#ccff66}.l2{background:#ffff00}.l3{background:#ff9900}.l4{background:#ff0000;color:#fff}.l5{background:#600;color:#fff}
+.rating{display:flex;align-items:center;gap:10px;margin:6px 0}
+.prob{display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.prob:first-of-type{border-top:0}
+.prose{white-space:pre-line}
+.warn{background:#fff4e0;border-color:#f0c27a}
+.err{background:#fde8e7;border-color:#efb0ac}
+#map{position:absolute;inset:0}
+.hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.hud>*{pointer-events:auto}
+.ctrl{background:rgba(255,255,255,.96);border-radius:var(--r);padding:10px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.ctrl input[type=range]{flex:1;height:44px}
+.ctrl .read{font-size:13px;color:var(--muted);white-space:nowrap;text-align:right;min-width:86px}
+.stop{background:#fff;border-radius:var(--r);padding:12px 14px;box-shadow:0 2px 14px rgba(0,0,0,.25);border-left:6px solid var(--red);display:none}
+.stop.on{display:block}
+.stop b{color:var(--red)}
+.bar{height:4px;background:#eee;border-radius:2px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red);width:0}
+.legend{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.94);border-radius:10px;padding:6px 10px;font-size:12px;line-height:1.6;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.mk{width:28px;height:28px;border-radius:50%;background:var(--red);color:#fff;font:700 14px/28px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.spot{display:grid;grid-template-columns:36px 1fr;gap:10px;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
+.spot .mk{position:static}
+table.facts{border-collapse:collapse;font-size:14px;margin-top:6px}table.facts td{padding:2px 12px 2px 0}
+.dlg{position:fixed;inset:0;background:rgba(10,20,30,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.dlg.on{display:flex}
+.dlg .card{max-width:520px;max-height:90vh;overflow:auto}
+a{color:var(--blue)}
+@media(min-width:900px){.view{padding:24px max(24px,calc(50% - 380px))}}
+</style>
+</head>
+<body>
+<header><h1>White Safety</h1><div class="sub" id="hdr">Testversion</div></header>
+<main>
+  <section class="view on" id="v-tour">
+    <h2>Tour wählen</h2>
+    <p class="muted">Bekannte Routen für die Testtouren. Die Routen stammen aus OpenStreetMap und von swisstopo, nicht aus einer eigenen Berechnung.</p>
+    <div id="tours"></div>
+  </section>
+  <section class="view" id="v-lb">
+    <div id="lb"></div>
+  </section>
+  <section class="view" id="v-map">
+    <div id="map"></div>
+    <div class="legend"><div><i style="background:#c8231e;height:6px"></i>Stelle mit Bezug zum Lagebericht</div><div><i style="background:#e98a15"></i>steiler als 30° (an oder über der Spur)</div><div><i style="background:#1d5fa8"></i>Route</div></div>
+    <div class="hud">
+      <div class="stop" id="stop"></div>
+      <div class="ctrl">
+        <button class="btn" id="play" aria-label="Fly-over starten">▶</button>
+        <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position auf der Route">
+        <button class="btn sec" id="speed" aria-label="Geschwindigkeit">1×</button>
+        <div class="read" id="read">–</div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-list">
+    <div id="list"></div>
+  </section>
+  <section class="view" id="v-info">
+    <h2>Hinweise</h2>
+    <div class="card warn"><p id="disc1"></p></div>
+    <h3>So entstehen die Markierungen</h3>
+    <p>Die Route wird alle 15 m geprüft. Für jeden Punkt bestimmt die App aus einem Geländemodell Höhe, Hangneigung und Exposition, an der Spur und im Gelände bis 150 m direkt oberhalb (dem Gefälle bergauf folgend).</p>
+    <p>Eine Stelle wird rot markiert, wenn die Spur oder das Gelände darüber <b>steiler als 30°</b> ist und in <b>Exposition und Höhe</b> in den Bereich eines Lawinenproblems aus dem aktuellen Lagebericht fällt. Steilheit allein wird orange angezeigt.</p>
+    <h3>Was die App nicht kann</h3>
+    <p>Geländefallen, Auslaufbereiche von weiter oben, kleinräumige Unterschiede, Triebschneeansammlungen und aktuelle Beobachtungen vor Ort. Die Lageberichte beschreiben Regionen, nicht einzelne Hänge. Jede Markierung ist eine Vereinfachung.</p>
+    <h3>Bekannte Schwächen dieser Testversion</h3>
+    <ul>
+      <li>Das Geländemodell hat ein Raster von etwa 13 m und stammt teils aus groben Quellen. Kurze Steilstufen werden flacher berechnet, als sie sind.</li>
+      <li>„Waldgrenze“ im Lagebericht wird als feste Höhe angenommen: Bayern 1.600 m, Tirol 1.800 m, Graubünden 2.000 m.</li>
+      <li>Die Zuordnung der Tour zur Lagebericht-Region ist von Hand gesetzt. Bitte beim ersten Öffnen prüfen, ob die angezeigte Region stimmt.</li>
+      <li>Abfahrt: Wo die Quelle keine eigene Abfahrt kennt, gilt der Aufstieg auch als Abfahrt.</li>
+    </ul>
+    <h3>Datenquellen</h3>
+    <ul id="sources"></ul>
+    <p class="muted" id="stand"></p>
+    <p><button class="btn sec" id="resetDisc">Hinweis beim Start erneut zeigen</button></p>
+  </section>
+</main>
+<nav id="nav">
+  <button data-v="tour" aria-current="true"><span>⛰</span>Tour</button>
+  <button data-v="lb"><span>❄</span>Lagebericht</button>
+  <button data-v="map"><span>✈</span>Fly-over</button>
+  <button data-v="list"><span>☰</span>Stellen</button>
+  <button data-v="info"><span>ⓘ</span>Hinweise</button>
+</nav>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="card">
+    <h2 id="dlgT">Bevor du startest</h2>
+    <p id="disc2"></p>
+    <p><button class="btn" id="ok">Verstanden</button></p>
+  </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
