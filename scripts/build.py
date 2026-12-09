@@ -43,9 +43,9 @@ def swiss(fname,ids,tour,peak,region,regionID,alt=None):
       "source":"swisstopo Skitourenrouten","sourceUrl":"https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren","license":"© swisstopo","routes":routes})
 osm("15951134","scheinbergspitze","Bayern","DE-BY-20","Scheinbergspitze (1926 m)")
 osm("12479207","schafreuter","Bayern","DE-BY-30","Schafreuter (2102 m)")
-swiss("sw_Cotschen.json",["8f1a72c1-8f26-4fc5-a0bd-635bf9ab71f6"],"cotschen-ardez","Piz Cotschen bei Ardez (3029 m)","Graubünden","CH-7123")
-swiss("sw_Cotschen.json",["2c522368-c802-4e7a-96d8-3338883d6b36"],"cotschen-lischana","Piz Cotschen bei Lischana (3044 m)","Graubünden","CH-7126")
-swiss("sw_Cotschen.json",["1a61d68e-d10a-477f-a5e9-6001d24527c0"],"cotschen-muestair","Piz Cotschen im Val Müstair (3026 m)","Graubünden","CH-7231")
+swiss("sw_Cotschen.json",["8f1a72c1-8f26-4fc5-a0bd-635bf9ab71f6"],"cotschen-ardez","Piz Cotschen (3029 m)","Graubünden","CH-7123")
+
+
 swiss("sw_Sarsura.json",["11c4a84d-07b4-4473-a4f3-7e3dc628a3d6","74080a93-bb5d-4884-8cbc-6cbbc8f4bd7b","f3913d7d-76ac-41df-a70e-7bed6822a75e","83a3a26d-d442-47ed-af36-93ed4de1d675","096fc0d3-6430-46b7-a180-8983d1cd174c"],"sarsura","Piz Sarsura (3178 m)","Graubünden","CH-7123")
 json.dump({"tours":tours,"fields":["lon","lat","ele","dist","slope","aspect","slopeAbove","aspectAbove","eleAbove","distAbove"],
   "dem":"Mapzen Terrain Tiles (AWS Open Data), Zoom 13, ca. 13 m Raster"},open(f"{B}/routes.json","w"),separators=(",",":"))
