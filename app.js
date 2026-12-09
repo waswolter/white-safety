@@ -203,6 +203,10 @@ function ensureMap() {
     document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
   };
   // nicht auf "load" warten: das kommt erst, wenn alle Kacheln da sind
+  // Während des Flugs: Zoomen und Neigen merken, Verschieben mit dem Finger pausiert den Flug
+  map.on("zoomend", () => { if (FO.playing) FO.zoom = map.getZoom(); });
+  map.on("pitchend", () => { if (FO.playing) FO.pitch = map.getPitch(); });
+  map.on("dragstart", () => { if (FO.playing) pause(); });
   map.on("load", init); map.on("styledata", init);
   const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
 }
@@ -239,7 +243,7 @@ function drawRoute() {
   map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 60, bottom: 140, left: 30, right: 60 }, pitch: 55, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
 }
 
-const FO = { s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
+const FO = { zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
 const SPEEDS = [0.5, 1, 2, 4], BASE = 60; // m pro Sekunde bei 1×
 function total() { const p = S.route.pts; return p[p.length - 1][F.dist]; }
 function at(d) {
@@ -256,7 +260,8 @@ function camera(dt) {
   let d = ((target - FO.bearing + 540) % 360) - 180;
   FO.bearing = (FO.bearing + d * Math.min(1, dt * 1.2) + 360) % 360;
   me.setLngLat([c[0], c[1]]);
-  S.map.jumpTo({ center: [c[0], c[1]], bearing: FO.bearing, pitch: 64, zoom: 14.6 });
+  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
+  S.map.jumpTo({ center: [c[0], c[1]], bearing: FO.bearing });
   updRead();
 }
 function updRead() {
@@ -281,7 +286,7 @@ function play() {
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
   FO.playing = true; FO.last = 0; FO.bearing = null; $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
-  S.map.easeTo({ center: [c[0], c[1]], zoom: 14.6, pitch: 64, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
+  S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
   setTimeout(() => requestAnimationFrame(tick), 1500);
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
@@ -300,7 +305,7 @@ function gotoSpot(s, auto) {
   pause(); FO.s = s.from; FO.shown.add(s.nr);
   const q = S.route.pts[s.iBest], c = at(Math.max(0, s.from - 150));
   me.setLngLat([q[0], q[1]]); updRead();
-  S.map.flyTo({ center: [q[0], q[1]], zoom: 15, pitch: 60, bearing: brg(c, q), duration: 1800 });
+  S.map.flyTo({ center: [q[0], q[1]], zoom: 15.6, pitch: 68, bearing: brg(c, q), duration: 1800 });
   showStop(s, auto);
 }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
