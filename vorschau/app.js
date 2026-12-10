@@ -419,12 +419,14 @@ function play() {
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
   FO.playing = true; FO.last = 0; FO.bearing = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
-  S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
+  // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
+  const close = S.map.getZoom() >= 13;
+  S.map.easeTo({ center: [c[0], c[1]], zoom: close ? S.map.getZoom() : FO.zoom, pitch: close ? S.map.getPitch() : FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
   setTimeout(() => requestAnimationFrame(tick), 1500);
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
 $("#play").onclick = () => FO.playing ? pause() : play();
-$("#follow").onclick = () => { setFollow(true); if (mapReady) { const c = at(FO.s); S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, duration: 800 }); } };
+$("#follow").onclick = () => { setFollow(true); if (mapReady) { const c = at(FO.s); S.map.easeTo({ center: [c[0], c[1]], duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
 $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
 $("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
