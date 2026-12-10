@@ -326,11 +326,19 @@
 .r out geom;
 way(r.r)["piste:type"="downhill"]->.dh; .dh out ids;
 way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
-    const urls = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+    // Der Hauptserver ist oft überlastet: dann die anderen öffentlichen Server probieren
+    const urls = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                  "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
     let err;
-    for (const u of urls) {
-      try { return await getJSON(u, { method: "POST", body: new URLSearchParams({ data: q }) }, 40000); }
-      catch (e) { err = e; }
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const r = await timeoutFetch(urls[i], { method: "POST", body: new URLSearchParams({ data: q }) }, 35000);
+        const t = await r.text();
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = JSON.parse(t);
+        if (d.remark && /error/i.test(d.remark) && !(d.elements || []).length) throw new Error(d.remark);
+        return d;
+      } catch (e) { err = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e.name === "SyntaxError" ? new Error("Server gestört") : e; if (i === 1) await new Promise(r => setTimeout(r, 1500)); }
     }
     throw err;
   }
