@@ -157,8 +157,8 @@ function rose(aspects) {
   return `<svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Expositionen: ${esc(aspects.join(", "))}">` +
     L.SECTORS.map((s, i) => {
       const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180;
-      return `<path d="M${c},${c} L${c + R * Math.cos(a0)},${c + R * Math.sin(a0)} A${R},${R} 0 0 1 ${c + R * Math.cos(a1)},${c + R * Math.sin(a1)} Z" fill="${on.has(s) ? "#1d5fa8" : "#e6ecf0"}" stroke="#fff" stroke-width="1.5"/>`;
-    }).join("") + `<text x="32" y="11" text-anchor="middle" font-size="9" font-weight="700" fill="${on.has("N") ? "#fff" : "#5b6d7b"}">N</text></svg>`;
+      return `<path d="M${c},${c} L${c + R * Math.cos(a0)},${c + R * Math.sin(a0)} A${R},${R} 0 0 1 ${c + R * Math.cos(a1)},${c + R * Math.sin(a1)} Z" fill="${on.has(s) ? "#2a2823" : "#e9e2d0"}" stroke="#fbf9f3" stroke-width="1.5"/>`;
+    }).join("") + `<text x="32" y="11" text-anchor="middle" font-size="9" font-weight="700" fill="${on.has("N") ? "#fff" : "#6b6455"}">N</text></svg>`;
 }
 function regionNames(b) { const i = (b.regionIDs || []).indexOf(S.regionID); return i >= 0 ? b.regions[i] : (b.regions || []).join(", "); }
 function fmtDate(s) { if (!s) return "–"; const d = new Date(s); return d.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); }
@@ -235,9 +235,9 @@ function renderList() {
   h += sp.map(s => `<button class="card spot" data-i="${s.nr - 1}"><div class="mk">${s.nr}</div><div>
       <b>km ${(s.from / 1000).toFixed(1).replace(".", ",")}–${(s.to / 1000).toFixed(1).replace(".", ",")} · ${L.fmtM(s.ele)}</b>
       <p>${esc(s.reason)}</p>
-      <table class="facts"><tr><td>Hangneigung</td><td>${s.slope}° ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr></table></div></button>`).join("");
+      <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr></table></div></button>`).join("");
   const steep = S.res.flags.filter(f => f.steep).length;
-  h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, orange auf der Karte.</p>`;
+  h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, auf der Karte in den Farben der Hangneigung (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°).</p>`;
   $("#list").innerHTML = h;
   document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map"); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
 }
@@ -270,8 +270,8 @@ function ensureMap() {
         topo: { type: "raster", tiles: ["a", "b", "c"].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), tileSize: 256, maxzoom: 17, attribution: "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap-Mitwirkende" },
         ch30: { type: "raster", tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png"], tileSize: 256, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: "Hangneigung © swisstopo" },
         dem, hs: Object.assign({}, dem) },
-      layers: [{ id: "topo", type: "raster", source: "topo" },
-               { id: "hs", type: "hillshade", source: "hs", paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#2b3a47" } },
+      layers: [{ id: "topo", type: "raster", source: "topo", paint: { "raster-saturation": -0.25, "raster-contrast": 0.04 } },
+               { id: "hs", type: "hillshade", source: "hs", paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#4a3a28", "hillshade-highlight-color": "#fffaf0" } },
                { id: "ch30", type: "raster", source: "ch30", paint: { "raster-opacity": 0.45 }, layout: { visibility: "none" } }],
       terrain: { source: "dem", exaggeration: 1.2 } }
   });
@@ -283,10 +283,12 @@ function ensureMap() {
     map.addSource("route", { type: "geojson", data: empty() });
     map.addSource("steep", { type: "geojson", data: empty() });
     map.addSource("crit", { type: "geojson", data: empty() });
+    // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie; Steilheit: Hangneigungsfarben 30/35/40/45°
     map.addLayer({ id: "route-case", type: "line", source: "route", paint: { "line-color": "#fff", "line-width": 7 }, layout: { "line-cap": "round", "line-join": "round" } });
-    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#1d5fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
-    map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": "#e98a15", "line-width": 4 }, layout: { "line-cap": "round" } });
-    map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#c8231e", "line-width": 8 }, layout: { "line-cap": "round" } });
+    map.addLayer({ id: "crit-halo", type: "line", source: "crit", paint: { "line-color": "#fff", "line-width": 17 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
     mapReady = true; drawRoute();
     document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
   };
@@ -310,10 +312,27 @@ function ensureMap() {
   const up = e => { if (!e.touches || e.touches.length === 0) { FO.down = false; setTimeout(waitEnd, 50); } };
   cont.addEventListener("touchend", up); cont.addEventListener("touchcancel", up); window.addEventListener("mouseup", up);
   map.on("load", init); map.on("styledata", init);
+  // MapLibre 4 hält nach easeTo/flyTo/fitBounds die Geländehöhe der Kartenmitte fest und gibt sie nicht wieder frei.
+  // Dann stimmt beim Fly-over (jumpTo) die Höhe nicht, und die eigene Position rutscht aus dem Bild.
+  map.on("moveend", () => { if (map.terrain && !map.isMoving()) map._elevationFreeze = false; });
   const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
 }
 const empty = () => ({ type: "FeatureCollection", features: [] });
-const line = c => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } });
+const line = (c, props) => ({ type: "Feature", properties: props || {}, geometry: { type: "LineString", coordinates: c } });
+// Hangneigungsklasse (30/35/40/45) des steilsten Werts an oder über der Spur, 0 = flacher als 30°
+const slopeClass = v => v > 45 ? 45 : v > 40 ? 40 : v > 35 ? 35 : v > 30 ? 30 : 0;
+function classRuns() {
+  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(Math.max(q[F.slope], q[F.slopeA])));
+  let cur = null, c0 = 0;
+  for (let i = 0; i < p.length; i++) {
+    const c = cls[i], xy = [p[i][0], p[i][1]];
+    if (cur && c !== c0) { cur.push(xy); if (c0) out.push(line(cur, { c: c0 })); cur = null; }
+    if (!cur && c) { cur = i ? [[p[i - 1][0], p[i - 1][1]]] : []; c0 = c; }
+    if (cur) cur.push(xy);
+  }
+  if (cur && cur.length > 1) out.push(line(cur, { c: c0 }));
+  return { type: "FeatureCollection", features: out };
+}
 function runs(pred) {
   const out = []; let cur = null; const p = S.route.pts;
   for (let i = 0; i < p.length; i++) {
@@ -328,7 +347,7 @@ function drawRoute() {
   if (!mapReady) return;
   const map = S.map, p = S.route.pts;
   map.getSource("route").setData(line(p.map(q => [q[0], q[1]])));
-  map.getSource("steep").setData(runs(i => S.res.flags[i].steep));
+  map.getSource("steep").setData(classRuns());
   const crit = new Set(); S.res.spots.forEach(s => { for (let i = s.i0; i <= s.i1; i++) crit.add(i); });
   map.getSource("crit").setData(runs(i => crit.has(i)));
   map.setLayoutProperty("ch30", "visibility", S.regionKey === "Schweiz" && store.get("ch30", true) ? "visible" : "none");
@@ -338,11 +357,36 @@ function drawRoute() {
     el.onclick = ev => { ev.stopPropagation(); gotoSpot(s, false); };
     const q = p[s.iBest]; return new maplibregl.Marker({ element: el }).setLngLat([q[0], q[1]]).addTo(map);
   });
-  if (!me) { const el = document.createElement("div"); el.style.cssText = "pointer-events:none;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #1d5fa8;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
+  if (!me) { const el = document.createElement("div"); el.style.cssText = "pointer-events:none;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #74306f;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
   me.setLngLat([p[0][0], p[0][1]]).addTo(map);
   FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 60, bottom: 140, left: 30, right: 60 }, pitch: 55, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  const cv = map.getCanvas(), hudH = cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
+  // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
+  const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
+  // zweimal: gleich nach dem Zoomen und noch einmal, wenn die Geländekacheln geladen sind
+  map.once("moveend", () => { fitRoute(hudH); map.once("idle", () => { if (seq === FO.fitSeq && !FO.playing && !FO.touch) fitRoute(hudH); }); });
+}
+function fitRoute(hudH) {
+  const map = S.map, p = S.route.pts, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const box = [30, 80, w - 60, h - hudH - 30]; // links, oben, rechts, unten
+  const step = Math.max(1, Math.floor(p.length / 80));
+  for (let k = 0; k < 4; k++) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < p.length; i += step) { const q = map.project([p[i][0], p[i][1]]); if (!isFinite(q.y)) continue; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const s = map.project([p[0][0], p[0][1]]); y1 = Math.max(y1, s.y); y0 = Math.min(y0, s.y);
+    if (x0 >= box[0] && y0 >= box[1] && x1 <= box[2] && y1 <= box[3]) return;
+    const ratio = Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1]));
+    if (ratio > 1) map.jumpTo({ zoom: map.getZoom() - Math.log2(ratio) - 0.1 });
+    else {
+      const dx = (x0 + x1) / 2 - (box[0] + box[2]) / 2, dy = (y0 + y1) / 2 - (box[1] + box[3]) / 2;
+      const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx, h / 2 + dy]);
+      if (!sh || !isFinite(sh.lng)) return;
+      const c = map.getCenter(); map.jumpTo({ center: [c.lng + sh.lng - mid.lng, c.lat + sh.lat - mid.lat] });
+    }
+  }
 }
 
 const FO = { follow: true, touch: false, zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
@@ -366,7 +410,32 @@ function camera(dt) {
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
   if (FO.touch || !FO.follow) return;
   // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
-  S.map.jumpTo({ center: [c[0], c[1]], bearing: FO.bearing });
+  S.map.jumpTo({ center: aim(c), bearing: FO.bearing });
+}
+// Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
+// eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
+// im unteren Teil des sichtbaren Bereichs steht (über der Steuerleiste). Nur Rechnung, kein Neuzeichnen.
+function aim(c) {
+  const map = S.map, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const hud = document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top;
+  const want = [w / 2, Math.max(80, Math.min(h, hud) * 0.62)];
+  let ctr = FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]];
+  for (let k = 0; k < 6; k++) {
+    map.jumpTo({ center: ctr });
+    const pt = map.project([c[0], c[1]]);
+    if (!isFinite(pt.x) || !isFinite(pt.y)) break;
+    const dx = pt.x - want[0], dy = pt.y - want[1];
+    if (Math.hypot(dx, dy) < 2) break;
+    const lim = Math.min(1, (h * 0.4) / Math.hypot(dx, dy)); // große Sprünge begrenzen
+    const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx * lim, h / 2 + dy * lim]);
+    if (!sh || !isFinite(sh.lng)) break;
+    ctr = [ctr[0] + sh.lng - mid.lng, ctr[1] + sh.lat - mid.lat];
+  }
+  // Sicherheitsnetz: Wenn die Rechnung danebenliegt (z. B. Kamera am Gipfel im Gelände), einfach mittig auf die Position
+  const pt = map.project([c[0], c[1]]), far = Math.abs(ctr[0] - c[0]) > 0.01 || Math.abs(ctr[1] - c[1]) > 0.007;
+  if (far || !(pt.y > 40 && pt.y < Math.min(h, hud) - 20)) { FO.off = null; map.jumpTo({ center: [c[0], c[1]] }); return [c[0], c[1]]; }
+  FO.off = [ctr[0] - c[0], ctr[1] - c[1]];
+  return ctr;
 }
 function endTouch() {
   if (!FO.touch) return;
@@ -401,14 +470,29 @@ function tick(ts) {
 function play() {
   if (!S.map || !mapReady) return;
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
-  FO.playing = true; FO.last = 0; FO.bearing = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
+  FO.playing = true; FO.last = 0; FO.bearing = null; FO.off = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
-  S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
-  setTimeout(() => requestAnimationFrame(tick), 1500);
+  // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
+  const close = S.map.getZoom() >= 13;
+  const z = close ? S.map.getZoom() : FO.zoom, pi = close ? S.map.getPitch() : FO.pitch, be = brg(c, at(FO.s + 350));
+  // Anflug selbst steuern (statt easeTo): In jedem Bild wird die Position neu ins Bild gerechnet,
+  // so bleibt der Startpunkt während des Heranzoomens sichtbar.
+  const map = S.map, c0 = map.getCenter(), z0 = map.getZoom(), p0 = map.getPitch(), b0 = map.getBearing();
+  const db = ((be - b0 + 540) % 360) - 180, t0 = performance.now(), D = 1500;
+  FO.off = null; FO.approach = true;
+  const stepA = now => {
+    if (!FO.playing || FO.touch) { FO.approach = false; if (FO.playing) requestAnimationFrame(tick); return; }
+    const t = Math.min(1, (now - t0) / D), k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    map.jumpTo({ zoom: z0 + (z - z0) * k, pitch: p0 + (pi - p0) * k, bearing: b0 + db * k });
+    const a = aim(c);
+    map.jumpTo({ center: [c0.lng + (a[0] - c0.lng) * k, c0.lat + (a[1] - c0.lat) * k] });
+    if (t < 1) requestAnimationFrame(stepA); else { FO.approach = false; FO.bearing = be; requestAnimationFrame(tick); }
+  };
+  requestAnimationFrame(stepA);
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
 $("#play").onclick = () => FO.playing ? pause() : play();
-$("#follow").onclick = () => { setFollow(true); if (mapReady) { const c = at(FO.s); S.map.easeTo({ center: [c[0], c[1]], zoom: FO.zoom, pitch: FO.pitch, duration: 800 }); } };
+$("#follow").onclick = () => { setFollow(true); if (mapReady && !FO.playing) { const c = at(FO.s); const now = S.map.getCenter(); const ctr = aim(c); S.map.jumpTo({ center: now }); S.map.easeTo({ center: ctr, duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
 $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
 $("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
