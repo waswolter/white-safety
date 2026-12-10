@@ -10,7 +10,14 @@ if (!store.get("disc", false)) $("#dlg").classList.add("on");
 $("#ok").onclick = () => { store.set("disc", true); $("#dlg").classList.remove("on"); };
 $("#resetDisc").onclick = () => { store.set("disc", false); $("#dlg").classList.add("on"); };
 
-const S = { routes: null, data: null, tour: null, route: null, res: null, regionID: null, bulletins: [] };
+const S = { routes: null, data: null, tour: null, route: null, res: null, regionID: null, regionKey: null, bulletins: [] };
+// Eigene Touren (Suche oder GPX) liegen nur auf diesem Gerät
+const mine = () => store.get("mytours", []);
+function saveMine(list) {
+  try { localStorage.setItem("ws.mytours", JSON.stringify(list)); return true; }
+  catch (e) { return false; }
+}
+const allTours = () => mine().concat(S.routes ? S.routes.tours : []);
 
 // ---------- Navigation ----------
 function show(v) {
@@ -29,16 +36,17 @@ Promise.all([
 ]).then(([routes, data]) => {
   S.routes = routes; S.data = data;
   renderTours(); renderSources();
-  const t = routes.tours.find(x => x.id === store.get("tour")) || routes.tours[0];
+  const t = allTours().find(x => x.id === store.get("tour")) || routes.tours[0];
   selectTour(t.id, store.get("route", 0));
   const h = location.hash.slice(1);
   if (["tour", "lb", "map", "list", "info"].includes(h)) show(h);
 }).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
 
-function renderTours() {
-  $("#tours").innerHTML = S.routes.tours.map(t => `
+function tourCard(t) {
+  return `
     <div class="card tour" data-t="${esc(t.id)}">
-      <b>${esc(t.peak)}</b><div class="muted">${esc(t.region)} · Quelle: ${esc(t.source)}</div>
+      <div style="display:flex;gap:8px;align-items:start"><div style="flex:1"><b>${esc(t.peak)}</b><div class="muted">${esc(t.region || "keine Lagebericht-Region")} · Quelle: ${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</div></div>
+      ${t.user ? `<button class="btn sec del" data-t="${esc(t.id)}" style="min-height:36px;padding:0 10px" aria-label="Tour ${esc(t.peak)} löschen">✕</button>` : ""}</div>
       <div class="routes">${t.routes.map((r, i) => {
         const p = r.pts, up = r.kind === "up";
         return `<button class="rbtn" data-t="${esc(t.id)}" data-r="${i}">
@@ -46,15 +54,87 @@ function renderTours() {
           <span style="flex:1">${esc(r.name)}${r.diff ? ` <span class="muted">(${esc(r.diff)})</span>` : ""}</span>
           <span class="muted" style="white-space:nowrap">${(p[p.length - 1][F.dist] / 1000).toFixed(1).replace(".", ",")} km</span></button>`;
       }).join("")}</div>
-    </div>`).join("");
+    </div>`;
+}
+function renderTours() {
+  const my = mine();
+  $("#tours").innerHTML = (my.length ? `<h3>Meine Touren</h3>${my.map(tourCard).join("")}` : "") +
+    `<h3>Testtouren</h3>${S.routes.tours.map(tourCard).join("")}`;
   document.querySelectorAll(".rbtn").forEach(b => b.onclick = () => { selectTour(b.dataset.t, +b.dataset.r); show("lb"); });
+  document.querySelectorAll(".del").forEach(b => b.onclick = () => {
+    const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Löschen?"; return; }
+    saveMine(mine().filter(x => x.id !== t.id));
+    if (S.tour && S.tour.id === t.id) selectTour(S.routes.tours[0].id, 0);
+    renderTours();
+  });
 }
 
+// ---------- Neue Tour: Suche und GPX ----------
+const T = window.WSTour;
+let busy = false;
+function status(msg, cls) { const el = $("#nstat"); el.hidden = !msg; el.className = "card " + (cls || ""); el.innerHTML = msg || ""; }
+function setBusy(b) { busy = b; $("#qgo").disabled = b; $("#gpxbtn").disabled = b; }
+async function addTour(t) {
+  const list = [t].concat(mine().filter(x => x.id !== t.id)).slice(0, 15);
+  if (!saveMine(list) && !saveMine(list.slice(0, 5))) status("Die Tour konnte auf diesem Gerät nicht gespeichert werden (Speicher voll). Sie bleibt bis zum Schließen der App verfügbar.", "warn");
+  else status("");
+  if (!mine().some(x => x.id === t.id)) S.routes.tours.unshift(t);
+  $("#results").innerHTML = ""; renderTours();
+  selectTour(t.id, 0); show("lb");
+}
+async function runSearch() {
+  const q = $("#q").value.trim(); if (!q || busy) return;
+  setBusy(true); $("#results").innerHTML = ""; status("Suche läuft …");
+  const [osm, sw] = await Promise.allSettled([T.searchPlaces(q), T.searchSwiss(q)]);
+  setBusy(false);
+  const places = [];
+  if (sw.status === "fulfilled") places.push(...sw.value);
+  if (osm.status === "fulfilled") places.push(...osm.value.filter(o => !places.some(p => p.kind === "swiss" && T.hav([p.lon, p.lat], [o.lon, o.lat]) < 1500)));
+  const errs = [osm.status === "rejected" ? "OpenStreetMap-Suche nicht erreichbar" : "", sw.status === "rejected" ? "swisstopo nicht erreichbar" : ""].filter(Boolean);
+  if (!places.length) { status(`Nichts gefunden zu „${esc(q)}“.${errs.length ? " (" + errs.join(", ") + ")" : ""} Andere Schreibweise probieren oder eine GPX-Datei laden.`, "warn"); return; }
+  status(`Welchen Ort meinst du?${errs.length ? ` <span class="muted">(${errs.join(", ")})</span>` : ""}`);
+  S.places = places;
+  $("#results").innerHTML = places.map((p, i) => `<button class="rbtn place" data-i="${i}"><span class="tag">${p.kind === "swiss" ? "swisstopo" : p.peak ? "Gipfel" : "Ort"}</span>
+    <span style="flex:1"><b>${esc(p.name)}</b>${p.ele ? ` ${esc(String(p.ele))} m` : ""}<br><span class="muted">${esc(p.kind === "swiss" ? `${p.feats.length} Route${p.feats.length > 1 ? "n" : ""} · Schweiz` : p.where)}</span></span></button>`).join("");
+  document.querySelectorAll(".place").forEach(b => b.onclick = () => pickPlace(S.places[+b.dataset.i]));
+}
+async function pickPlace(p) {
+  if (busy) return; setBusy(true);
+  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} …`);
+  let r;
+  try { r = await T.routesNear(p); } catch (e) { r = { routes: [], errors: [e.message] }; }
+  setBusy(false);
+  const err = r.errors.length ? `<p class="muted">Nicht erreichbar: ${esc(r.errors.join("; "))}</p>` : "";
+  if (!r.routes.length) { status(`Für ${esc(p.name)} ist in OpenStreetMap${p.lon > 5.9 && p.lon < 10.5 ? " und bei swisstopo" : ""} keine Skitour eingetragen.${err} Lade stattdessen eine GPX-Datei der Tour (z. B. aus outdooractive, Bergsteigen.com oder von deiner Uhr).`, "warn"); return; }
+  status(`Gefundene Routen bei ${esc(p.name)}. Bitte prüfen, ob es die gemeinte ist: Die Daten sind oft lückenhaft.${err}`);
+  S.cands = r.routes;
+  const SRC = { swiss: "swisstopo", swissall: "swisstopo", osm: "OSM", osmways: "OSM-Wege" };
+  $("#results").innerHTML = r.routes.map((c, i) => `<button class="rbtn cand" data-i="${i}"><span class="tag ${c.down ? "down" : "up"}">${SRC[c.src]}</span>
+    <span style="flex:1">${esc(c.label)}${c.diff ? ` <span class="muted">(${esc(c.diff)})</span>` : ""}${c.down ? ` <span class="muted">· Abfahrt</span>` : ""}</span></button>`).join("");
+  document.querySelectorAll(".cand").forEach(b => b.onclick = () => pickCand(S.cands[+b.dataset.i]));
+}
+async function pickCand(c) {
+  if (busy) return; setBusy(true); $("#results").innerHTML = "";
+  try { const t = await T.fromCandidate(c, m => status(esc(m))); setBusy(false); addTour(t); }
+  catch (e) { setBusy(false); status("Die Route konnte nicht ausgewertet werden: " + esc(e.message), "err"); }
+}
+$("#qgo").onclick = runSearch;
+$("#q").onkeydown = e => { if (e.key === "Enter") runSearch(); };
+$("#gpxbtn").onclick = () => $("#gpx").click();
+$("#gpx").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || busy) return;
+  setBusy(true); $("#results").innerHTML = ""; status("GPX-Datei lesen …");
+  try { const t = await T.fromGPX(await f.text(), f.name, m => status(esc(m))); setBusy(false); addTour(t); }
+  catch (err) { setBusy(false); status("Die GPX-Datei konnte nicht ausgewertet werden: " + esc(err.message), "err"); }
+};
+
 function selectTour(id, ri) {
-  const t = S.routes.tours.find(x => x.id === id); if (!t) return;
+  const t = allTours().find(x => x.id === id); if (!t) return;
   S.tour = t; S.route = t.routes[ri] || t.routes[0];
   store.set("tour", id); store.set("route", t.routes.indexOf(S.route));
   S.regionID = store.get("region." + id, t.regionID);
+  S.regionKey = L.regionKey(S.regionID) || t.region;
   document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === t.routes.indexOf(S.route)));
   document.querySelectorAll(".tour").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id));
   $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt");
@@ -63,8 +143,8 @@ function selectTour(id, ri) {
 
 function compute() {
   const t = S.tour;
-  S.bulletins = L.bulletinsFor(S.data, t.region, S.regionID);
-  S.problems = L.problemsFor(S.bulletins, t.region);
+  S.bulletins = L.bulletinsFor(S.data, S.regionKey, S.regionID);
+  S.problems = L.problemsFor(S.bulletins, S.regionKey);
   S.res = L.analyse(S.route.pts, S.problems);
   renderLB(); renderList(); if (S.map) drawRoute();
 }
@@ -83,16 +163,21 @@ function regionNames(b) { const i = (b.regionIDs || []).indexOf(S.regionID); ret
 function fmtDate(s) { if (!s) return "–"; const d = new Date(s); return d.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); }
 
 function renderLB() {
-  const t = S.tour, reg = S.data && S.data.regions && S.data.regions[t.region];
-  const all = reg ? reg.bulletins || [] : [];
-  const opts = [];
-  for (const b of all) (b.regionIDs || []).forEach((id, i) => { if (!opts.some(o => o[0] === id)) opts.push([id, b.regions[i] || id]); });
-  opts.sort((a, b) => a[1].localeCompare(b[1], "de"));
-  let h = `<h2>Lagebericht ${esc(t.region)}</h2>`;
+  const t = S.tour, reg = S.data && S.data.regions && S.data.regions[S.regionKey];
+  const groups = [];
+  for (const [key, r] of Object.entries((S.data && S.data.regions) || {})) {
+    const opts = [];
+    for (const b of r.bulletins || []) (b.regionIDs || []).forEach((id, i) => { if (!opts.some(o => o[0] === id)) opts.push([id, b.regions[i] || id]); });
+    opts.sort((a, b) => a[1].localeCompare(b[1], "de"));
+    if (S.regionID && L.regionKey(S.regionID) === key && !opts.some(o => o[0] === S.regionID)) opts.unshift([S.regionID, S.regionID]);
+    groups.push([key, opts]);
+  }
+  let h = `<h2>Lagebericht ${esc(S.regionKey || "")}</h2>`;
   if (!S.data) h += `<div class="card err">Der Lagebericht konnte nicht geladen werden. Bitte den offiziellen Bericht direkt öffnen.</div>`;
+  if (!S.regionID) h += `<div class="card warn">Diese Tour liegt außerhalb der Regionen, für die die App den Lagebericht lädt (Bayern, Österreich, Südtirol, Trentino, Schweiz). Es gibt deshalb keine roten Markierungen. Bitte den Lagebericht der Region direkt lesen, etwa über <a href="https://www.avalanches.org" target="_blank" rel="noopener">avalanches.org</a>.</div>`;
   h += `<div class="card"><label for="reg" class="muted">Region für ${esc(t.peak)} (bitte prüfen)</label>
-        <select id="reg" style="display:block;width:100%;min-height:44px;font:inherit;margin-top:4px">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === S.regionID ? " selected" : ""}>${esc(o[1])} (${esc(o[0])})</option>`).join("")}</select>
-        ${S.regionID !== t.regionID ? `<p class="muted">Von dir geändert. Voreinstellung war ${esc(t.regionID)}.</p>` : ""}</div>`;
+        <select id="reg" style="display:block;width:100%;min-height:44px;font:inherit;margin-top:4px">${S.regionID ? "" : `<option value="" selected>keine Region</option>`}${groups.map(([k, o]) => `<optgroup label="${esc(k)}">${o.map(o => `<option value="${esc(o[0])}"${o[0] === S.regionID ? " selected" : ""}>${esc(o[1])} (${esc(o[0])})</option>`).join("")}</optgroup>`).join("")}</select>
+        ${S.regionID !== t.regionID ? `<p class="muted">Von dir geändert. Voreinstellung war ${esc(t.regionID || "keine Region")}.</p>` : t.user ? `<p class="muted">Automatisch aus dem höchsten Punkt der Tour bestimmt.</p>` : ""}</div>`;
   if (reg && reg.error) h += `<div class="card warn">${esc(reg.error)}. Angezeigt wird der letzte erfolgreich geladene Bericht.</div>`;
   if (!S.bulletins.length) h += `<div class="card warn">Für diese Region ist gerade kein Bericht vorhanden.</div>`;
   for (const b of S.bulletins) {
@@ -116,7 +201,7 @@ function renderLB() {
   h += `<p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="speak">🔊 Vorlesen</button><button class="btn sec" id="toMap">Zum Fly-over</button></p>
         <p class="muted">Nachfragen per KI kommt im nächsten Schritt.</p>`;
   $("#lb").innerHTML = h;
-  $("#reg").onchange = e => { S.regionID = e.target.value; store.set("region." + t.id, S.regionID); compute(); };
+  $("#reg").onchange = e => { S.regionID = e.target.value || null; S.regionKey = L.regionKey(S.regionID); store.set("region." + t.id, S.regionID); compute(); };
   $("#toMap").onclick = () => show("map");
   $("#speak").onclick = speak;
 }
@@ -158,9 +243,11 @@ function renderList() {
 
 function renderSources() {
   const items = [
-    ["Lageberichte: Lawinenwarndienst Bayern, Lawinenwarndienst Tirol (über EAWS / avalanche.report), SLF (CC BY 4.0)", "https://www.slf.ch"],
-    ["Routen Bayern: © OpenStreetMap-Mitwirkende (ODbL)", "https://www.openstreetmap.org/copyright"],
-    ["Routen Graubünden: Skitourenrouten © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren"],
+    ["Lageberichte: Lawinenwarndienste Bayern, Österreich, Südtirol und Trentino (über EAWS / avalanche.report)", "https://www.avalanches.org"],
+    ["Lagebericht Schweiz: SLF (CC BY 4.0)", "https://www.slf.ch"],
+    ["Regionsgrenzen: EAWS-Mikroregionen (CC0)", "https://gitlab.com/eaws/eaws-regions"],
+    ["Routen und Ortssuche: © OpenStreetMap-Mitwirkende (ODbL), über Nominatim und Overpass", "https://www.openstreetmap.org/copyright"],
+    ["Routen Schweiz: Skitourenrouten © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren"],
     ["Karte: © OpenTopoMap (CC-BY-SA), © OpenStreetMap-Mitwirkende", "https://opentopomap.org/about"],
     ["Gelände: Mapzen Terrain Tiles über AWS Open Data", "https://registry.opendata.aws/terrain-tiles/"],
     ["Hangneigung über 30° (nur Schweiz, Ebene ein-/ausblendbar): © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo.hangneigung-ueber_30"]
@@ -243,7 +330,7 @@ function drawRoute() {
   map.getSource("steep").setData(runs(i => S.res.flags[i].steep));
   const crit = new Set(); S.res.spots.forEach(s => { for (let i = s.i0; i <= s.i1; i++) crit.add(i); });
   map.getSource("crit").setData(runs(i => crit.has(i)));
-  map.setLayoutProperty("ch30", "visibility", S.tour.region === "Graubünden" && store.get("ch30", true) ? "visible" : "none");
+  map.setLayoutProperty("ch30", "visibility", S.regionKey === "Schweiz" && store.get("ch30", true) ? "visible" : "none");
   markers.forEach(m => m.remove());
   markers = S.res.spots.map(s => {
     const el = document.createElement("div"); el.className = "mk"; el.textContent = s.nr; el.title = "Stelle " + s.nr;

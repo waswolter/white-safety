@@ -4,7 +4,12 @@
   const SECTORS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
   const SECTOR_NAME = { N: "Nord", NO: "Nordost", O: "Ost", SO: "Südost", S: "Süd", SW: "Südwest", W: "West", NW: "Nordwest" };
   // "Waldgrenze" im Lagebericht: angenommene Höhe je Region (Vereinfachung, im Test prüfen)
-  const TREELINE = { "Bayern": 1600, "Tirol": 1800, "Graubünden": 2000 };
+  const TREELINE = { "Bayern": 1600, "Tirol": 1800, "Südtirol": 1900, "Trentino": 1900, "Vorarlberg": 1700, "Salzburg": 1700,
+    "Kärnten": 1800, "Steiermark": 1700, "Oberösterreich": 1600, "Niederösterreich": 1500, "Schweiz": 2000, "Graubünden": 2000 };
+  // Lagebericht-Region (Schlüssel in data.json) aus der ID der Mikroregion
+  const PREFIX = [["DE-BY", "Bayern"], ["AT-02", "Kärnten"], ["AT-03", "Niederösterreich"], ["AT-04", "Oberösterreich"], ["AT-05", "Salzburg"],
+    ["AT-06", "Steiermark"], ["AT-07", "Tirol"], ["AT-08", "Vorarlberg"], ["IT-32-BZ", "Südtirol"], ["IT-32-TN", "Trentino"], ["CH-", "Schweiz"]];
+  const regionKey = id => { const p = id && PREFIX.find(p => id.startsWith(p[0])); return p ? p[1] : null; };
   const SKIP = new Set(["favourable_situation", "no_distinct_avalanche_problem"]);
   const STEEP = 30;
   const F = { lon: 0, lat: 1, ele: 2, dist: 3, slope: 4, aspect: 5, slopeA: 6, aspectA: 7, eleA: 8, distA: 9 };
@@ -20,10 +25,17 @@
   }
 
   // Alle Berichte, die die Region der Tour enthalten (SLF kann mehrere liefern, z. B. trocken/nass)
+  // Bei fein unterteilten Regionen (z. B. AT-06-13-02) notfalls den Bericht der Nachbar-Teilregion (AT-06-13-…) nehmen
   function bulletinsFor(data, region, regionID) {
     const r = data && data.regions && data.regions[region];
-    if (!r) return [];
-    return (r.bulletins || []).filter(b => (b.regionIDs || []).includes(regionID));
+    if (!r || !regionID) return [];
+    const bl = r.bulletins || [];
+    let hit = bl.filter(b => (b.regionIDs || []).includes(regionID));
+    if (!hit.length && regionID.split("-").length > 3) {
+      const par = regionID.slice(0, regionID.lastIndexOf("-"));
+      hit = bl.filter(b => (b.regionIDs || []).some(id => id === par || id.startsWith(par + "-"))).slice(0, 1);
+    }
+    return hit;
   }
 
   function problemsFor(bulletins, region) {
@@ -98,6 +110,6 @@
     };
   }
 
-  const api = { SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
+  const api = { regionKey, PREFIX, SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
   if (typeof module !== "undefined") module.exports = api; else root.WSLogic = api;
 })(this);

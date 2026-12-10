@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""White Safety: holt die aktuellen Lawinenlageberichte fuer Bayern, Tirol und
-Graubuenden und schreibt sie vereinfacht als data.json (fuer die Testseite).
+"""White Safety: holt die aktuellen Lawinenlageberichte fuer Bayern, Oesterreich,
+Suedtirol, Trentino und die Schweiz und schreibt sie vereinfacht als data.json.
 
 Aufruf: python3 -I fetch_bulletins.py <ausgabe/data.json>
 Quellen:
@@ -30,14 +30,26 @@ ASPECT = {"N": "N", "NE": "NO", "E": "O", "SE": "SO", "S": "S", "SW": "SW", "W":
 ASP_ORDER = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"]
 PERIOD = {"all_day": "", "earlier": "vormittags", "later": "nachmittags"}
 
+EAWS_LIC = "Daten über EAWS / avalanche.report"
+EUREGIO = "https://lawinen.report"
+AVA = "https://www.avalanches.org"
 SOURCES = {
-    "Bayern": {"name": "Lawinenwarndienst Bayern", "url": "https://www.lawinenwarndienst.bayern.de",
-               "license": "Daten über EAWS / avalanche.report"},
-    "Tirol": {"name": "Lawinenwarndienst Tirol (Euregio)", "url": "https://lawinen.report",
-              "license": "Daten über EAWS / avalanche.report"},
-    "Graubünden": {"name": "WSL-Institut für Schnee- und Lawinenforschung SLF", "url": "https://www.slf.ch",
-                   "license": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
+    "Bayern": {"name": "Lawinenwarndienst Bayern", "url": "https://www.lawinenwarndienst.bayern.de", "license": EAWS_LIC},
+    "Tirol": {"name": "Lawinenwarndienst Tirol (Euregio)", "url": EUREGIO, "license": EAWS_LIC},
+    "Südtirol": {"name": "Lawinenwarndienst Südtirol (Euregio)", "url": EUREGIO, "license": EAWS_LIC},
+    "Trentino": {"name": "Meteotrentino (Euregio)", "url": EUREGIO, "license": EAWS_LIC},
+    "Vorarlberg": {"name": "Lawinenwarndienst Vorarlberg", "url": AVA, "license": EAWS_LIC},
+    "Salzburg": {"name": "Lawinenwarndienst Salzburg", "url": AVA, "license": EAWS_LIC},
+    "Kärnten": {"name": "Lawinenwarndienst Kärnten", "url": AVA, "license": EAWS_LIC},
+    "Steiermark": {"name": "Lawinenwarndienst Steiermark", "url": AVA, "license": EAWS_LIC},
+    "Oberösterreich": {"name": "Lawinenwarndienst Oberösterreich", "url": AVA, "license": EAWS_LIC},
+    "Niederösterreich": {"name": "Lawinenwarndienst Niederösterreich", "url": AVA, "license": EAWS_LIC},
+    "Schweiz": {"name": "WSL-Institut für Schnee- und Lawinenforschung SLF", "url": "https://www.slf.ch",
+                "license": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/"},
 }
+# Region -> EAWS-Code der Datei und Präfix der Mikroregionen, die dazugehören
+EAWS = {"Bayern": "DE-BY", "Tirol": "AT-07", "Südtirol": "IT-32-BZ", "Trentino": "IT-32-TN", "Vorarlberg": "AT-08",
+        "Salzburg": "AT-05", "Kärnten": "AT-02", "Steiermark": "AT-06", "Oberösterreich": "AT-04", "Niederösterreich": "AT-03"}
 
 
 def get(url):
@@ -122,21 +134,25 @@ def eaws(code):
         ds = d.isoformat()
         try:
             data = get(f"https://static.avalanche.report/eaws_bulletins/{ds}/{ds}-{code}.de.json")
-            return [norm(b) for b in data.get("bulletins") or []]
+            return only(data.get("bulletins") or [], code)
         except Exception as e:  # 404 = noch nicht erschienen
             errs.append(f"{ds}: {e}")
     raise RuntimeError("; ".join(errs))
 
 
-def slf_graubuenden():
-    data = get("https://aws.slf.ch/api/bulletin/caaml/de/json")
+def only(bulletins, prefix):
+    """Nur die Mikroregionen mit diesem Präfix (Euregio-Dateien enthalten auch Nachbarn)."""
     out = []
-    for b in data.get("bulletins") or []:
-        regs = [r for r in b.get("regions") or [] if re.match(r"CH-(5|7|62)", r.get("regionID", ""))]
+    for b in bulletins:
+        regs = [r for r in b.get("regions") or [] if r.get("regionID", "").startswith(prefix)]
         if regs:
-            b = dict(b, regions=regs)
-            out.append(norm(b))
+            out.append(norm(dict(b, regions=regs)))
     return out
+
+
+def slf():
+    data = get("https://aws.slf.ch/api/bulletin/caaml/de/json")
+    return only(data.get("bulletins") or [], "CH-")
 
 
 def main(path):
@@ -147,7 +163,8 @@ def main(path):
     except Exception:
         old = {"regions": {}}
     res = {"fetched": now, "regions": {}}
-    jobs = {"Bayern": lambda: eaws("DE-BY"), "Tirol": lambda: eaws("AT-07"), "Graubünden": slf_graubuenden}
+    jobs = {name: (lambda c=code: eaws(c)) for name, code in EAWS.items()}
+    jobs["Schweiz"] = slf
     ok = 0
     for name, fn in jobs.items():
         entry = dict(SOURCES[name])
