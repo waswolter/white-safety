@@ -1,0 +1,575 @@
+{
+const L = window.WSLogic, F = L.F;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const store = { get(k, d) { try { const v = localStorage.getItem("ws." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem("ws." + k, JSON.stringify(v)); } catch (e) {} } };
+const DISCLAIMER = "White Safety ist ein Testprojekt und ein zusätzliches Hilfsmittel für die Tourenplanung. Die App gibt den offiziellen Lawinenlagebericht vereinfacht wieder und überträgt ihn automatisch auf das Gelände. Dabei können Fehler entstehen. Markierungen und Erklärungen sind keine Aussage darüber, ob ein Hang sicher ist. Fehlende Markierungen bedeuten nicht, dass keine Gefahr besteht. Maßgeblich sind der offizielle Lagebericht, deine Ausbildung und die Beurteilung vor Ort. Die Nutzung erfolgt auf eigene Verantwortung.";
+$("#disc1").textContent = DISCLAIMER; $("#disc2").textContent = DISCLAIMER;
+if (!store.get("disc", false)) $("#dlg").classList.add("on");
+$("#ok").onclick = () => { store.set("disc", true); $("#dlg").classList.remove("on"); };
+$("#resetDisc").onclick = () => { store.set("disc", false); $("#dlg").classList.add("on"); };
+
+const S = { routes: null, data: null, tour: null, route: null, res: null, regionID: null, regionKey: null, bulletins: [] };
+// Eigene Touren (Suche oder GPX) liegen nur auf diesem Gerät
+const mine = () => store.get("mytours", []);
+function saveMine(list) {
+  try { localStorage.setItem("ws.mytours", JSON.stringify(list)); return true; }
+  catch (e) { return false; }
+}
+const allTours = () => mine().concat(S.routes ? S.routes.tours : []);
+
+// ---------- Navigation ----------
+function show(v) {
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.v === v));
+  if (v === "map") ensureMap();
+  if (v !== "map") pause();
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
+
+// ---------- Daten laden ----------
+Promise.all([
+  fetch("../routes.json").then(r => r.json()),
+  fetch("../data.json?t=" + Date.now()).then(r => r.json()).catch(() => null)
+]).then(([routes, data]) => {
+  S.routes = routes; S.data = data;
+  renderTours(); renderSources();
+  const t = allTours().find(x => x.id === store.get("tour")) || routes.tours[0];
+  selectTour(t.id, store.get("route", 0));
+  const h = location.hash.slice(1);
+  if (["tour", "lb", "map", "list", "info"].includes(h)) show(h);
+}).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
+
+function tourCard(t) {
+  return `
+    <div class="card tour" data-t="${esc(t.id)}">
+      <div style="display:flex;gap:8px;align-items:start"><div style="flex:1"><b>${esc(t.peak)}</b><div class="muted">${esc(t.region || "keine Lagebericht-Region")} · Quelle: ${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</div></div>
+      ${t.user ? `<button class="btn sec del" data-t="${esc(t.id)}" style="min-height:36px;padding:0 10px" aria-label="Tour ${esc(t.peak)} löschen">✕</button>` : ""}</div>
+      <div class="routes">${t.routes.map((r, i) => {
+        const p = r.pts, up = r.kind === "up";
+        return `<button class="rbtn" data-t="${esc(t.id)}" data-r="${i}">
+          <span class="tag ${up ? "up" : "down"}">${up ? "Aufstieg" : "Abfahrt"}</span>
+          <span style="flex:1">${esc(r.name)}${r.diff ? ` <span class="muted">(${esc(r.diff)})</span>` : ""}</span>
+          <span class="muted" style="white-space:nowrap">${(p[p.length - 1][F.dist] / 1000).toFixed(1).replace(".", ",")} km</span></button>`;
+      }).join("")}</div>
+    </div>`;
+}
+function renderTours() {
+  const my = mine();
+  $("#tours").innerHTML = (my.length ? `<h3>Meine Touren</h3>${my.map(tourCard).join("")}` : "") +
+    `<h3>Testtouren</h3>${S.routes.tours.map(tourCard).join("")}`;
+  document.querySelectorAll(".rbtn").forEach(b => b.onclick = () => { selectTour(b.dataset.t, +b.dataset.r); show("lb"); });
+  document.querySelectorAll(".del").forEach(b => b.onclick = () => {
+    const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Löschen?"; return; }
+    saveMine(mine().filter(x => x.id !== t.id));
+    if (S.tour && S.tour.id === t.id) selectTour(S.routes.tours[0].id, 0);
+    renderTours();
+  });
+}
+
+// ---------- Neue Tour: Suche und GPX ----------
+const T = window.WSTour;
+let busy = false;
+function status(msg, cls) { const el = $("#nstat"); el.hidden = !msg; el.className = "card " + (cls || ""); el.innerHTML = msg || ""; }
+function setBusy(b) { busy = b; $("#qgo").disabled = b; $("#gpxbtn").disabled = b; }
+async function addTour(t) {
+  const list = [t].concat(mine().filter(x => x.id !== t.id)).slice(0, 15);
+  if (!saveMine(list) && !saveMine(list.slice(0, 5))) status("Die Tour konnte auf diesem Gerät nicht gespeichert werden (Speicher voll). Sie bleibt bis zum Schließen der App verfügbar.", "warn");
+  else status("");
+  if (!mine().some(x => x.id === t.id)) S.routes.tours.unshift(t);
+  $("#results").innerHTML = ""; renderTours();
+  selectTour(t.id, 0); show("lb");
+}
+async function runSearch() {
+  const q = $("#q").value.trim(); if (!q || busy) return;
+  setBusy(true); $("#results").innerHTML = ""; status("Suche läuft …");
+  const [osm, sw] = await Promise.allSettled([T.searchPlaces(q), T.searchSwiss(q)]);
+  setBusy(false);
+  const places = [];
+  if (sw.status === "fulfilled") places.push(...sw.value);
+  if (osm.status === "fulfilled") places.push(...osm.value.filter(o => !places.some(p => p.kind === "swiss" && T.hav([p.lon, p.lat], [o.lon, o.lat]) < 1500)));
+  const errs = [osm.status === "rejected" ? "OpenStreetMap-Suche nicht erreichbar" : "", sw.status === "rejected" ? "swisstopo nicht erreichbar" : ""].filter(Boolean);
+  if (!places.length) { status(`Nichts gefunden zu „${esc(q)}“.${errs.length ? " (" + errs.join(", ") + ")" : ""} Andere Schreibweise probieren oder eine GPX-Datei laden.`, "warn"); return; }
+  status(`Welchen Ort meinst du?${errs.length ? ` <span class="muted">(${errs.join(", ")})</span>` : ""}`);
+  S.places = places;
+  $("#results").innerHTML = places.map((p, i) => `<button class="rbtn place" data-i="${i}"><span class="tag">${p.kind === "swiss" ? "swisstopo" : p.peak ? "Gipfel" : "Ort"}</span>
+    <span style="flex:1"><b>${esc(p.name)}</b>${p.ele ? ` ${esc(String(p.ele))} m` : ""}<br><span class="muted">${esc(p.kind === "swiss" ? `${p.feats.length} Route${p.feats.length > 1 ? "n" : ""} · Schweiz` : p.where)}</span></span></button>`).join("");
+  document.querySelectorAll(".place").forEach(b => b.onclick = () => pickPlace(S.places[+b.dataset.i]));
+}
+async function pickPlace(p) {
+  if (busy) return; setBusy(true);
+  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} … <span class="muted">(kann bis zu zwei Minuten dauern, wenn die OpenStreetMap-Server ausgelastet sind)</span>`);
+  let r;
+  try { r = await T.routesNear(p); } catch (e) { r = { routes: [], errors: [e.message] }; }
+  setBusy(false);
+  const err = r.errors.length ? `<p class="muted">Nicht erreichbar: ${esc(r.errors.join("; "))}</p>` : "";
+  if (!r.routes.length && r.errors.length) { status(`Die Tourendaten waren gerade nicht abrufbar (${esc(r.errors.join("; "))}). Die öffentlichen OpenStreetMap-Server sind oft ausgelastet. Bitte in ein paar Minuten noch einmal versuchen oder eine GPX-Datei laden.`, "warn"); return; }
+  if (!r.routes.length) { status(`Für ${esc(p.name)} ist in OpenStreetMap${p.lon > 5.9 && p.lon < 10.5 ? " und bei swisstopo" : ""} keine Skitour eingetragen.${err} Lade stattdessen eine GPX-Datei der Tour (z. B. aus outdooractive, Bergsteigen.com oder von deiner Uhr).`, "warn"); return; }
+  status(`Gefundene Routen bei ${esc(p.name)}. Bitte prüfen, ob es die gemeinte ist: Die Daten sind oft lückenhaft.${err}`);
+  S.cands = r.routes;
+  const SRC = { swiss: "swisstopo", swissall: "swisstopo", osm: "OSM", osmways: "OSM-Wege" };
+  $("#results").innerHTML = r.routes.map((c, i) => `<button class="rbtn cand" data-i="${i}"><span class="tag ${c.down ? "down" : "up"}">${SRC[c.src]}</span>
+    <span style="flex:1">${esc(c.label)}${c.diff ? ` <span class="muted">(${esc(c.diff)})</span>` : ""}${c.down ? ` <span class="muted">· Abfahrt</span>` : ""}</span></button>`).join("");
+  document.querySelectorAll(".cand").forEach(b => b.onclick = () => pickCand(S.cands[+b.dataset.i]));
+}
+async function pickCand(c) {
+  if (busy) return; setBusy(true); $("#results").innerHTML = "";
+  try { const t = await T.fromCandidate(c, m => status(esc(m))); setBusy(false); addTour(t); }
+  catch (e) { setBusy(false); status("Die Route konnte nicht ausgewertet werden: " + esc(e.message), "err"); }
+}
+$("#qgo").onclick = runSearch;
+$("#q").onkeydown = e => { if (e.key === "Enter") runSearch(); };
+$("#gpxbtn").onclick = () => $("#gpx").click();
+$("#gpx").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || busy) return;
+  setBusy(true); $("#results").innerHTML = ""; status("GPX-Datei lesen …");
+  try { const t = await T.fromGPX(await f.text(), f.name, m => status(esc(m))); setBusy(false); addTour(t); }
+  catch (err) { setBusy(false); status("Die GPX-Datei konnte nicht ausgewertet werden: " + esc(err.message), "err"); }
+};
+
+function selectTour(id, ri) {
+  const t = allTours().find(x => x.id === id); if (!t) return;
+  S.tour = t; S.route = t.routes[ri] || t.routes[0];
+  store.set("tour", id); store.set("route", t.routes.indexOf(S.route));
+  S.regionID = store.get("region." + id, t.regionID);
+  S.regionKey = L.regionKey(S.regionID) || t.region;
+  document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === t.routes.indexOf(S.route)));
+  document.querySelectorAll(".tour").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id));
+  $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt");
+  compute();
+}
+
+function compute() {
+  const t = S.tour;
+  S.bulletins = L.bulletinsFor(S.data, S.regionKey, S.regionID);
+  S.problems = L.problemsFor(S.bulletins, S.regionKey);
+  S.res = L.analyse(S.route.pts, S.problems);
+  renderLB(); renderList(); if (S.map) drawRoute();
+}
+
+// ---------- Lagebericht ----------
+const LEVEL_TXT = ["", "gering", "mäßig", "erheblich", "groß", "sehr groß"];
+function rose(aspects, size) {
+  const on = new Set(aspects), c = 32, R = 30;
+  return `<svg viewBox="0 0 64 64" width="${size || 64}" height="${size || 64}" role="img" aria-label="Expositionen: ${esc(aspects.join(", "))}">` +
+    L.SECTORS.map((s, i) => {
+      const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180;
+      return `<path d="M${c},${c} L${c + R * Math.cos(a0)},${c + R * Math.sin(a0)} A${R},${R} 0 0 1 ${c + R * Math.cos(a1)},${c + R * Math.sin(a1)} Z" fill="${on.has(s) ? "#2a2823" : "#e9e2d0"}" stroke="#fbf9f3" stroke-width="1.5"/>`;
+    }).join("") + `<text x="32" y="11" text-anchor="middle" font-size="9" font-weight="700" fill="${on.has("N") ? "#fff" : "#6b6455"}">N</text></svg>`;
+}
+function regionNames(b) { const i = (b.regionIDs || []).indexOf(S.regionID); return i >= 0 ? b.regions[i] : (b.regions || []).join(", "); }
+function fmtDate(s) { if (!s) return "–"; const d = new Date(s); return d.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }); }
+
+function renderLB() {
+  const t = S.tour, reg = S.data && S.data.regions && S.data.regions[S.regionKey];
+  const groups = [];
+  for (const [key, r] of Object.entries((S.data && S.data.regions) || {})) {
+    const opts = [];
+    for (const b of r.bulletins || []) (b.regionIDs || []).forEach((id, i) => { if (!opts.some(o => o[0] === id)) opts.push([id, b.regions[i] || id]); });
+    opts.sort((a, b) => a[1].localeCompare(b[1], "de"));
+    if (S.regionID && L.regionKey(S.regionID) === key && !opts.some(o => o[0] === S.regionID)) opts.unshift([S.regionID, S.regionID]);
+    groups.push([key, opts]);
+  }
+  let h = `<h2>Lagebericht ${esc(S.regionKey || "")}</h2>`;
+  if (!S.data) h += `<div class="card err">Der Lagebericht konnte nicht geladen werden. Bitte den offiziellen Bericht direkt öffnen.</div>`;
+  if (!S.regionID) h += `<div class="card warn">Diese Tour liegt außerhalb der Regionen, für die die App den Lagebericht lädt (Bayern, Österreich, Südtirol, Trentino, Schweiz). Es gibt deshalb keine roten Markierungen. Bitte den Lagebericht der Region direkt lesen, etwa über <a href="https://www.avalanches.org" target="_blank" rel="noopener">avalanches.org</a>.</div>`;
+  h += `<div class="card"><label for="reg" class="muted">Region für ${esc(t.peak)} (bitte prüfen)</label>
+        <select id="reg" style="display:block;width:100%;min-height:44px;font:inherit;margin-top:4px">${S.regionID ? "" : `<option value="" selected>keine Region</option>`}${groups.map(([k, o]) => `<optgroup label="${esc(k)}">${o.map(o => `<option value="${esc(o[0])}"${o[0] === S.regionID ? " selected" : ""}>${esc(o[1])} (${esc(o[0])})</option>`).join("")}</optgroup>`).join("")}</select>
+        ${S.regionID !== t.regionID ? `<p class="muted">Von dir geändert. Voreinstellung war ${esc(t.regionID || "keine Region")}.</p>` : t.user ? `<p class="muted">Automatisch aus dem höchsten Punkt der Tour bestimmt.</p>` : ""}</div>`;
+  if (reg && reg.error) h += `<div class="card warn">${esc(reg.error)}. Angezeigt wird der letzte erfolgreich geladene Bericht.</div>`;
+  if (!S.bulletins.length) h += `<div class="card warn">Für diese Region ist gerade kein Bericht vorhanden.</div>`;
+  for (const b of S.bulletins) {
+    const stale = b.validTo && new Date(b.validTo) < new Date();
+    h += `<div class="card${stale ? " warn" : ""}">
+      <div class="muted">${esc(regionNames(b))} · gültig ${esc(fmtDate(b.validFrom))} bis ${esc(fmtDate(b.validTo))}${stale ? " · <b>abgelaufen</b>" : ""}</div>
+      <h3>Gefahrenstufe</h3>
+      ${(b.ratings || []).map(r => `<div class="rating"><span class="lvl l${r.level}">${r.level || "?"}</span><span>${esc(LEVEL_TXT[r.level] || "")}${r.above ? " oberhalb " + esc(r.above) : ""}${r.below ? " unterhalb " + esc(r.below) : ""}${r.period ? " · " + esc(r.period) : ""}</span></div>`).join("")}
+      ${b.highlights ? `<p class="prose"><b>${esc(b.highlights)}</b></p>` : ""}
+      <h3>Lawinenprobleme</h3>
+      ${(b.problems || []).map(p => `<div class="prob">${p.aspects && p.aspects.length ? rose(p.aspects) : "<span></span>"}<div><b>${esc(p.name)}</b>${p.period ? ` <span class="muted">${esc(p.period)}</span>` : ""}
+          <div class="muted">${p.above ? "oberhalb " + esc(p.above) : ""}${p.above && p.below ? ", " : ""}${p.below ? "unterhalb " + esc(p.below) : ""}${!p.above && !p.below ? "alle Höhen" : ""}${p.aspects && p.aspects.length ? " · " + esc(p.aspects.join(", ")) : ""}</div>
+          ${p.comment ? `<p class="prose">${esc(p.comment)}</p>` : ""}</div></div>`).join("") || `<p class="muted">Keine genannt.</p>`}
+      ${b.activity ? `<h3>Gefahrenbeurteilung</h3><p class="prose">${esc(b.activity)}</p>` : ""}
+      ${b.snowpack ? `<h3>Schneedecke</h3><p class="prose">${esc(b.snowpack)}</p>` : ""}
+      ${b.tendency ? `<h3>Tendenz</h3><p class="prose">${esc(b.tendency)}</p>` : ""}
+      <p class="muted">Herausgegeben ${esc(fmtDate(b.published))}</p>
+    </div>`;
+  }
+  if (reg) h += `<p class="muted">Quelle: <a href="${esc(reg.url)}" target="_blank" rel="noopener">${esc(reg.name)}</a>${reg.license_url ? `, <a href="${esc(reg.license_url)}" target="_blank" rel="noopener">${esc(reg.license)}</a>` : reg.license ? ", " + esc(reg.license) : ""}. Maßgeblich ist der Originalbericht.</p>`;
+  h += `<p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="speak">🔊 Vorlesen</button><button class="btn sec" id="toMap">Zum Fly-over</button></p>
+        <p class="muted">Nachfragen per KI kommt im nächsten Schritt.</p>`;
+  $("#lb").innerHTML = h;
+  $("#reg").onchange = e => { S.regionID = e.target.value || null; S.regionKey = L.regionKey(S.regionID); store.set("region." + t.id, S.regionID); compute(); };
+  $("#toMap").onclick = () => show("map");
+  $("#speak").onclick = speak;
+}
+
+function speak() {
+  if (!("speechSynthesis" in window)) { $("#speak").textContent = "Vorlesen geht in diesem Browser nicht"; return; }
+  if (speechSynthesis.speaking) { speechSynthesis.cancel(); $("#speak").textContent = "🔊 Vorlesen"; return; }
+  const parts = [];
+  for (const b of S.bulletins) {
+    parts.push(`Lawinenlagebericht für ${regionNames(b)}.`);
+    (b.ratings || []).forEach(r => parts.push(`Gefahrenstufe ${r.level}, ${LEVEL_TXT[r.level] || ""}${r.above ? ", oberhalb " + r.above : ""}${r.below ? ", unterhalb " + r.below : ""}${r.period ? ", " + r.period : ""}.`));
+    if (b.highlights) parts.push(b.highlights);
+    (b.problems || []).forEach(p => parts.push(`${p.name}${p.aspects && p.aspects.length ? ", in den Expositionen " + p.aspects.map(a => L.SECTOR_NAME[a]).join(", ") : ""}${p.above ? ", oberhalb " + p.above : ""}${p.below ? ", unterhalb " + p.below : ""}. ${p.comment || ""}`));
+    if (b.snowpack) parts.push("Schneedecke. " + b.snowpack);
+    if (b.tendency) parts.push("Tendenz. " + b.tendency);
+  }
+  const u = new SpeechSynthesisUtterance(parts.join("\n").replace(/ m\b/g, " Meter"));
+  u.lang = "de-DE"; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find(v => /^de/i.test(v.lang)); if (v) u.voice = v;
+  u.onend = () => { const b = $("#speak"); if (b) b.textContent = "🔊 Vorlesen"; };
+  speechSynthesis.speak(u); $("#speak").textContent = "⏹ Stopp";
+}
+
+// ---------- Stellenliste ----------
+function renderList() {
+  const t = S.tour, r = S.route, sp = S.res.spots;
+  let h = `<h2>Markierte Stellen</h2><p class="muted">${esc(t.peak)} · ${esc(r.name)}</p>`;
+  if (!S.problems.length) h += `<div class="card warn">Im aktuellen Lagebericht dieser Region ist kein Lawinenproblem mit Exposition genannt. Deshalb gibt es keine roten Markierungen. Das heißt nicht, dass die Tour sicher ist.</div>`;
+  else if (!sp.length) h += `<div class="card">Keine Stelle, an der die Route durch über 30° steiles Gelände führt, das zu einem Lawinenproblem im Lagebericht passt. Das heißt nicht, dass die Tour sicher ist.</div>`;
+  h += sp.map(s => `<button class="card spot" data-i="${s.nr - 1}"><div class="mk">${s.nr}</div><div>
+      <b>km ${(s.from / 1000).toFixed(1).replace(".", ",")}–${(s.to / 1000).toFixed(1).replace(".", ",")} · ${L.fmtM(s.ele)}</b>
+      <p>${esc(s.reason)}</p>
+      <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr><tr><td>Gefahrenstufe</td><td>${spotInfo(s).ratings.map(r => `<span class="lvl sm l${r.level}">${r.level}</span>`).join(" ") || "–"}</td></tr></table></div></button>`).join("");
+  const steep = S.res.flags.filter(f => f.steep).length;
+  h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, auf der Karte in den Farben der Hangneigung (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°).</p>`;
+  $("#list").innerHTML = h;
+  document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map"); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
+}
+
+function renderSources() {
+  const items = [
+    ["Lageberichte: Lawinenwarndienste Bayern, Österreich, Südtirol und Trentino (über EAWS / avalanche.report)", "https://www.avalanches.org"],
+    ["Lagebericht Schweiz: SLF (CC BY 4.0)", "https://www.slf.ch"],
+    ["Regionsgrenzen: EAWS-Mikroregionen (CC0)", "https://gitlab.com/eaws/eaws-regions"],
+    ["Routen und Ortssuche: © OpenStreetMap-Mitwirkende (ODbL), über Nominatim und Overpass", "https://www.openstreetmap.org/copyright"],
+    ["Routen Schweiz: Skitourenrouten © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren"],
+    ["Karte: © OpenTopoMap (CC-BY-SA), © OpenStreetMap-Mitwirkende", "https://opentopomap.org/about"],
+    ["Gelände: Mapzen Terrain Tiles über AWS Open Data", "https://registry.opendata.aws/terrain-tiles/"],
+    ["Hangneigung über 30° (nur Schweiz, Ebene ein-/ausblendbar): © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo.hangneigung-ueber_30"]
+  ];
+  $("#sources").innerHTML = items.map(i => `<li><a href="${i[1]}" target="_blank" rel="noopener">${esc(i[0])}</a></li>`).join("");
+  $("#stand").textContent = S.data ? "Lagebericht zuletzt abgerufen: " + fmtDate(S.data.fetched) : "";
+}
+
+// ---------- Karte und Fly-over ----------
+let mapReady = false; const mapQ = [];
+function whenMap(fn) { if (mapReady) fn(); else mapQ.push(fn); }
+function ensureMap() {
+  if (S.map) { setTimeout(() => S.map.resize(), 0); return; }
+  if (!window.maplibregl) { $("#map").innerHTML = `<div class="card err" style="margin:16px">Die Kartenbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.</div>`; return; }
+  const dem = { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], encoding: "terrarium", tileSize: 256, maxzoom: 14, attribution: "Gelände: Mapzen/AWS Terrain Tiles" };
+  const map = S.map = new maplibregl.Map({
+    container: "map", maxPitch: 80, pitch: 55, zoom: 12, center: [11, 47.5], attributionControl: false,
+    style: { version: 8, sources: {
+        topo: { type: "raster", tiles: ["a", "b", "c"].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), tileSize: 256, maxzoom: 17, attribution: "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap-Mitwirkende" },
+        ch30: { type: "raster", tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png"], tileSize: 256, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: "Hangneigung © swisstopo" },
+        dem, hs: Object.assign({}, dem) },
+      layers: [{ id: "topo", type: "raster", source: "topo", paint: { "raster-saturation": -0.25, "raster-contrast": 0.04 } },
+               { id: "hs", type: "hillshade", source: "hs", paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#4a3a28", "hillshade-highlight-color": "#fffaf0" } },
+               { id: "ch30", type: "raster", source: "ch30", paint: { "raster-opacity": 0.45 }, layout: { visibility: "none" } }],
+      terrain: { source: "dem", exaggeration: 1.2 } }
+  });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  map.addControl(new maplibregl.TerrainControl({ source: "dem", exaggeration: 1.2 }), "top-right");
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-right");
+  const init = () => {
+    if (mapReady || !map.isStyleLoaded()) return;
+    map.addSource("route", { type: "geojson", data: empty() });
+    map.addSource("steep", { type: "geojson", data: empty() });
+    map.addSource("crit", { type: "geojson", data: empty() });
+    // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie; Steilheit: Hangneigungsfarben 30/35/40/45°
+    map.addLayer({ id: "route-case", type: "line", source: "route", paint: { "line-color": "#fff", "line-width": 7 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "crit-halo", type: "line", source: "crit", paint: { "line-color": "#fff", "line-width": 17 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
+    map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
+    // Antippen des dunklen Bands (großzügige Trefferfläche) öffnet die Infokarte der Stelle
+    map.on("click", e => {
+      if (!S.res || !S.res.spots.length) return;
+      const r = 16, hits = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["crit-halo"] });
+      if (!hits.length) return;
+      const p = S.route.pts; let bi = 0, bd = Infinity;
+      for (let i = 0; i < p.length; i++) { const q = map.project([p[i][0], p[i][1]]), d = (q.x - e.point.x) ** 2 + (q.y - e.point.y) ** 2; if (d < bd) { bd = d; bi = i; } }
+      const s = S.res.spots.reduce((a, s) => { const d = bi < s.i0 ? s.i0 - bi : bi > s.i1 ? bi - s.i1 : 0; return !a || d < a[1] ? [s, d] : a; }, null)[0];
+      gotoSpot(s, false);
+    });
+    mapReady = true; drawRoute();
+    document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
+  };
+  // nicht auf "load" warten: das kommt erst, wenn alle Kacheln da sind
+  // Während des Flugs darf der Nutzer frei zoomen, neigen und verschieben.
+  // Solange ein Finger auf der Karte ist, bewegt der Flug die Kamera nicht.
+  // Nach dem Verschieben folgt die Kamera nicht mehr, bis "Folgen" getippt wird.
+  const cont = map.getContainer();
+  let wheelT = 0;
+  const start = e => {
+    if (e.type !== "wheel") FO.down = true;
+    if (!FO.touch) { FO.touch = true; FO.dragged = false; FO.multi = false; }
+    if (e.touches && e.touches.length > 1) FO.multi = true;
+  };
+  cont.addEventListener("touchstart", start, { passive: true });
+  cont.addEventListener("mousedown", start);
+  map.on("dragstart", () => { FO.dragged = true; });
+  cont.addEventListener("wheel", e => { start(e); clearTimeout(wheelT); wheelT = setTimeout(waitEnd, 400); }, { passive: true });
+  // Geste vorbei, wenn kein Finger mehr auf der Karte ist und der Schwung ausgelaufen ist
+  const waitEnd = () => { if (FO.down) return; if (map.isMoving()) setTimeout(waitEnd, 100); else endTouch(); };
+  const up = e => { if (!e.touches || e.touches.length === 0) { FO.down = false; setTimeout(waitEnd, 50); } };
+  cont.addEventListener("touchend", up); cont.addEventListener("touchcancel", up); window.addEventListener("mouseup", up);
+  map.on("load", init); map.on("styledata", init);
+  // MapLibre 4 hält nach easeTo/flyTo/fitBounds die Geländehöhe der Kartenmitte fest und gibt sie nicht wieder frei.
+  // Dann stimmt beim Fly-over (jumpTo) die Höhe nicht, und die eigene Position rutscht aus dem Bild.
+  map.on("moveend", () => { if (map.terrain && !map.isMoving()) map._elevationFreeze = false; });
+  const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
+}
+const empty = () => ({ type: "FeatureCollection", features: [] });
+const line = (c, props) => ({ type: "Feature", properties: props || {}, geometry: { type: "LineString", coordinates: c } });
+// Hangneigungsklasse (30/35/40/45) des steilsten Werts an oder über der Spur, 0 = flacher als 30°
+const slopeClass = v => v > 45 ? 45 : v > 40 ? 40 : v > 35 ? 35 : v > 30 ? 30 : 0;
+// Was der Lagebericht für eine markierte Stelle sagt: Gefahrenstufe(n) in dieser Höhe und die passenden Lawinenprobleme
+function spotInfo(s) {
+  const hit = (above, below) => { const lo = L.bound(above, S.regionKey), hi = L.bound(below, S.regionKey);
+    return (lo == null || s.ele >= lo) && (hi == null || s.ele <= hi); };
+  const ratings = [], seen = new Set();
+  for (const b of S.bulletins) for (const r of b.ratings || []) {
+    if (!r.level || !hit(r.above, r.below)) continue;
+    const k = r.level + "|" + (r.period || ""); if (seen.has(k)) continue; seen.add(k); ratings.push(r);
+  }
+  // Problem aus dem Bericht; fehlt ein eigener Text zum Problem (z. B. Bayern, Österreich), die Gefahrenbeurteilung des Berichts
+  const probs = [], seenP = new Set();
+  for (const b of S.bulletins) for (const p of b.problems || []) {
+    if (!s.problems.includes(p.name) || !(p.aspects || []).includes(s.sector) || !hit(p.above, p.below)) continue;
+    const text = p.comment || b.activity || "", k = [p.name, p.aspects.join(), p.period, text].join("|");
+    if (seenP.has(k)) continue; seenP.add(k); probs.push(Object.assign({}, p, { text }));
+  }
+  return { ratings, probs };
+}
+const kmf = m => (m / 1000).toFixed(1).replace(".", ",");
+function ratingHTML(r) { return `<div class="rating"><span class="lvl l${r.level}">${r.level}</span><span>${esc(LEVEL_TXT[r.level] || "")}${r.above ? " oberhalb " + esc(r.above) : ""}${r.below ? " unterhalb " + esc(r.below) : ""}${r.period ? " · " + esc(r.period) : ""}</span></div>`; }
+function spotCard(s, auto) {
+  const { ratings, probs } = spotInfo(s);
+  return `<div class="sp-head"><div class="mk">${s.nr}</div><div style="flex:1"><b>Stelle ${s.nr}</b><div class="muted">km ${kmf(s.from)}–${kmf(s.to)}</div></div>
+      <button class="btn sec" id="stopX" style="min-height:38px;padding:0 12px">${auto ? "Weiter" : "Schließen"}</button></div>
+    ${auto ? `<div class="bar"><i id="bar"></i></div>` : ""}
+    <div class="sp-facts">
+      <div><span class="lbl">Hangneigung</span><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> <span class="muted">${s.where === "spot" ? "an der Spur" : "über der Spur"}</span></div>
+      <div><span class="lbl">Exposition</span>${esc(s.sectorName)}</div>
+      <div><span class="lbl">Höhe</span>${L.fmtM(s.ele)}</div>
+    </div>
+    <div class="sp-sec"><span class="lbl">Gefahrenstufe in dieser Höhe</span>${ratings.length ? ratings.map(ratingHTML).join("") : `<p class="muted">Keine Angabe im Lagebericht.</p>`}</div>
+    <div class="sp-sec"><span class="lbl">Passendes Lawinenproblem</span>${probs.length ? probs.map(p => { return `<div class="prob">${rose(p.aspects, 48)}<div><b class="pn">${esc(p.name)}</b>${p.period ? ` <span class="muted">${esc(p.period)}</span>` : ""}
+        <div class="muted">${p.above ? "oberhalb " + esc(p.above) : ""}${p.above && p.below ? ", " : ""}${p.below ? "unterhalb " + esc(p.below) : ""}${!p.above && !p.below ? "alle Höhen" : ""} · ${esc(p.aspects.join(", "))}</div>
+        ${p.text ? `<button class="lnk" data-more>Text aus dem Lagebericht ▾</button><p class="prose" hidden>${esc(p.text)}</p>` : ""}</div></div>`; }).join("") : `<p>${esc(s.reason)}</p>`}</div>
+    <p style="margin:10px 0 0"><button class="btn sec" id="toLB" style="min-height:40px">Ganzer Lagebericht</button></p>`;
+}
+
+function classRuns() {
+  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(Math.max(q[F.slope], q[F.slopeA])));
+  let cur = null, c0 = 0;
+  for (let i = 0; i < p.length; i++) {
+    const c = cls[i], xy = [p[i][0], p[i][1]];
+    if (cur && c !== c0) { cur.push(xy); if (c0) out.push(line(cur, { c: c0 })); cur = null; }
+    if (!cur && c) { cur = i ? [[p[i - 1][0], p[i - 1][1]]] : []; c0 = c; }
+    if (cur) cur.push(xy);
+  }
+  if (cur && cur.length > 1) out.push(line(cur, { c: c0 }));
+  return { type: "FeatureCollection", features: out };
+}
+function runs(pred) {
+  const out = []; let cur = null; const p = S.route.pts;
+  for (let i = 0; i < p.length; i++) {
+    if (pred(i)) { if (!cur) { cur = []; if (i) cur.push([p[i - 1][0], p[i - 1][1]]); } cur.push([p[i][0], p[i][1]]); }
+    else if (cur) { cur.push([p[i][0], p[i][1]]); out.push(line(cur)); cur = null; }
+  }
+  if (cur && cur.length > 1) out.push(line(cur));
+  return { type: "FeatureCollection", features: out };
+}
+let markers = [], me = null;
+function drawRoute() {
+  if (!mapReady) return;
+  const map = S.map, p = S.route.pts;
+  map.getSource("route").setData(line(p.map(q => [q[0], q[1]])));
+  map.getSource("steep").setData(classRuns());
+  const crit = new Set(); S.res.spots.forEach(s => { for (let i = s.i0; i <= s.i1; i++) crit.add(i); });
+  map.getSource("crit").setData(runs(i => crit.has(i)));
+  map.setLayoutProperty("ch30", "visibility", S.regionKey === "Schweiz" && store.get("ch30", true) ? "visible" : "none");
+  markers.forEach(m => m.remove());
+  markers = S.res.spots.map(s => {
+    const el = document.createElement("div"); el.className = "mk"; el.textContent = s.nr; el.title = "Stelle " + s.nr;
+    el.onclick = ev => { ev.stopPropagation(); gotoSpot(s, false); };
+    const q = p[s.iBest]; return new maplibregl.Marker({ element: el }).setLngLat([q[0], q[1]]).addTo(map);
+  });
+  if (!me) { const el = document.createElement("div"); el.style.cssText = "pointer-events:none;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #74306f;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
+  me.setLngLat([p[0][0], p[0][1]]).addTo(map);
+  FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
+  const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
+  const cv = map.getCanvas(), hudH = cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
+  // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
+  const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
+  // zweimal: gleich nach dem Zoomen und noch einmal, wenn die Geländekacheln geladen sind
+  map.once("moveend", () => { fitRoute(hudH); map.once("idle", () => { if (seq === FO.fitSeq && !FO.playing && !FO.touch) fitRoute(hudH); }); });
+}
+function fitRoute(hudH) {
+  const map = S.map, p = S.route.pts, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const box = [30, 80, w - 60, h - hudH - 30]; // links, oben, rechts, unten
+  const step = Math.max(1, Math.floor(p.length / 80));
+  for (let k = 0; k < 4; k++) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < p.length; i += step) { const q = map.project([p[i][0], p[i][1]]); if (!isFinite(q.y)) continue; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const s = map.project([p[0][0], p[0][1]]); y1 = Math.max(y1, s.y); y0 = Math.min(y0, s.y);
+    if (x0 >= box[0] && y0 >= box[1] && x1 <= box[2] && y1 <= box[3]) return;
+    const ratio = Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1]));
+    if (ratio > 1) map.jumpTo({ zoom: map.getZoom() - Math.log2(ratio) - 0.1 });
+    else {
+      const dx = (x0 + x1) / 2 - (box[0] + box[2]) / 2, dy = (y0 + y1) / 2 - (box[1] + box[3]) / 2;
+      const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx, h / 2 + dy]);
+      if (!sh || !isFinite(sh.lng)) return;
+      const c = map.getCenter(); map.jumpTo({ center: [c.lng + sh.lng - mid.lng, c.lat + sh.lat - mid.lat] });
+    }
+  }
+}
+
+const FO = { follow: true, touch: false, zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
+const SPEEDS = [0.5, 1, 2, 4], BASE = 60; // m pro Sekunde bei 1×
+function total() { const p = S.route.pts; return p[p.length - 1][F.dist]; }
+function at(d) {
+  const p = S.route.pts; d = Math.max(0, Math.min(total(), d));
+  let lo = 0, hi = p.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m][F.dist] <= d) lo = m; else hi = m; }
+  const a = p[lo], b = p[hi], f = b[F.dist] > a[F.dist] ? (d - a[F.dist]) / (b[F.dist] - a[F.dist]) : 0;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, lo];
+}
+function brg(a, b) { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; }
+function camera(dt) {
+  const c = at(FO.s), look = at(FO.s + 350), target = brg(c, look);
+  if (FO.bearing == null) FO.bearing = target;
+  let d = ((target - FO.bearing + 540) % 360) - 180;
+  FO.bearing = (FO.bearing + d * Math.min(1, dt * 1.2) + 360) % 360;
+  me.setLngLat([c[0], c[1]]);
+  updRead();
+  // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
+  if (FO.touch || !FO.follow) return;
+  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
+  // Bildausschnitt weich nachführen: wenn die Infokarte auf- oder zugeht, gleitet die Position mit statt zu springen
+  S.map.jumpTo({ bearing: FO.bearing });
+  const prev = FO.off; aim(c);
+  if (prev && FO.off) { const k = Math.min(1, dt * 2.5); FO.off = [prev[0] + (FO.off[0] - prev[0]) * k, prev[1] + (FO.off[1] - prev[1]) * k]; }
+  S.map.jumpTo({ center: FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]] });
+}
+// Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
+// eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
+// im unteren Teil des sichtbaren Bereichs steht (über der Steuerleiste). Nur Rechnung, kein Neuzeichnen.
+function aim(c) {
+  const map = S.map, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const hud = document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top;
+  const want = [w / 2, Math.max(80, Math.min(h, hud) * 0.62)];
+  let ctr = FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]];
+  for (let k = 0; k < 6; k++) {
+    map.jumpTo({ center: ctr });
+    const pt = map.project([c[0], c[1]]);
+    if (!isFinite(pt.x) || !isFinite(pt.y)) break;
+    const dx = pt.x - want[0], dy = pt.y - want[1];
+    if (Math.hypot(dx, dy) < 2) break;
+    const lim = Math.min(1, (h * 0.4) / Math.hypot(dx, dy)); // große Sprünge begrenzen
+    const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx * lim, h / 2 + dy * lim]);
+    if (!sh || !isFinite(sh.lng)) break;
+    ctr = [ctr[0] + sh.lng - mid.lng, ctr[1] + sh.lat - mid.lat];
+  }
+  // Sicherheitsnetz: Wenn die Rechnung danebenliegt (z. B. Kamera am Gipfel im Gelände), einfach mittig auf die Position
+  const pt = map.project([c[0], c[1]]), far = Math.abs(ctr[0] - c[0]) > 0.01 || Math.abs(ctr[1] - c[1]) > 0.007;
+  if (far || !(pt.y > 40 && pt.y < Math.min(h, hud) - 20)) { FO.off = null; map.jumpTo({ center: [c[0], c[1]] }); return [c[0], c[1]]; }
+  FO.off = [ctr[0] - c[0], ctr[1] - c[1]];
+  return ctr;
+}
+function endTouch() {
+  if (!FO.touch) return;
+  FO.touch = false;
+  if (!S.map || !mapReady) return;
+  FO.zoom = S.map.getZoom(); FO.pitch = S.map.getPitch();
+  // Verschieben mit einem Finger (oder der Maus) löst die Kamera von der Route; Zoomen mit zwei Fingern nicht
+  if (FO.follow && FO.dragged && !FO.multi) {
+    const c = at(FO.s), pt = S.map.project([c[0], c[1]]), cv = S.map.getCanvas();
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (Math.hypot(pt.x - w / 2, pt.y - h / 2) > Math.min(w, h) * 0.15) setFollow(false);
+  }
+}
+function setFollow(on) { FO.follow = on; $("#follow").hidden = on; if (on) FO.bearing = null; }
+function updRead() {
+  if (!S.route) return; const c = at(FO.s);
+  $("#read").innerHTML = `${(FO.s / 1000).toFixed(1).replace(".", ",")} / ${(total() / 1000).toFixed(1).replace(".", ",")} km<br>${L.fmtM(c[2])}`;
+  $("#pos").value = Math.round(FO.s / total() * 1000);
+}
+function tick(ts) {
+  if (!FO.playing) return;
+  const dt = Math.min(0.25, (ts - (FO.last || ts)) / 1000); FO.last = ts;
+  if (FO.hold > 0) { FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 9 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
+  const next = FO.s + dt * BASE * FO.speed;
+  const s = S.res.spots.find(s => !FO.shown.has(s.nr) && s.from - 120 <= next && s.from - 120 > FO.s - 1);
+  if (s) { FO.s = Math.max(FO.s, s.from - 120); FO.shown.add(s.nr); showStop(s, true); FO.hold = 9; camera(dt); if (FO.follow && !FO.touch) settleAbove(at(FO.s)); }
+  else FO.s = next;
+  camera(dt);
+  if (FO.s >= total()) { pause(); FO.s = total(); }
+  requestAnimationFrame(tick);
+}
+function play() {
+  if (!S.map || !mapReady) return;
+  if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
+  FO.playing = true; FO.last = 0; FO.bearing = null; FO.off = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
+  const c = at(FO.s);
+  // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
+  const close = S.map.getZoom() >= 13;
+  const z = close ? S.map.getZoom() : FO.zoom, pi = close ? S.map.getPitch() : FO.pitch, be = brg(c, at(FO.s + 350));
+  // Anflug selbst steuern (statt easeTo): In jedem Bild wird die Position neu ins Bild gerechnet,
+  // so bleibt der Startpunkt während des Heranzoomens sichtbar.
+  const map = S.map, c0 = map.getCenter(), z0 = map.getZoom(), p0 = map.getPitch(), b0 = map.getBearing();
+  const db = ((be - b0 + 540) % 360) - 180, t0 = performance.now(), D = 1500;
+  FO.off = null; FO.approach = true;
+  const stepA = now => {
+    if (!FO.playing || FO.touch) { FO.approach = false; if (FO.playing) requestAnimationFrame(tick); return; }
+    const t = Math.min(1, (now - t0) / D), k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    map.jumpTo({ zoom: z0 + (z - z0) * k, pitch: p0 + (pi - p0) * k, bearing: b0 + db * k });
+    const a = aim(c);
+    map.jumpTo({ center: [c0.lng + (a[0] - c0.lng) * k, c0.lat + (a[1] - c0.lat) * k] });
+    if (t < 1) requestAnimationFrame(stepA); else { FO.approach = false; FO.bearing = be; requestAnimationFrame(tick); }
+  };
+  requestAnimationFrame(stepA);
+}
+function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
+$("#play").onclick = () => FO.playing ? pause() : play();
+$("#follow").onclick = () => { setFollow(true); if (mapReady && !FO.playing) { const c = at(FO.s); const now = S.map.getCenter(); const ctr = aim(c); S.map.jumpTo({ center: now }); S.map.easeTo({ center: ctr, duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
+$("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
+$("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
+function showStop(s, auto) {
+  const st = $("#stop");
+  st.innerHTML = spotCard(s, auto); st.scrollTop = 0;
+  st.classList.add("on");
+  st.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = "Text aus dem Lagebericht " + (t.hidden ? "▾" : "▴"); if (FO.hold > 0) FO.hold = 1e9; }); // beim Weiterlesen nicht automatisch weiterfliegen
+  $("#toLB").onclick = () => { FO.hold = 0; hideStop(); show("lb"); };
+  $("#stopX").onclick = () => { FO.hold = 0; hideStop(); };
+}
+function hideStop() { $("#stop").classList.remove("on"); }
+function gotoSpot(s, auto) {
+  pause(); FO.s = s.from; FO.shown.add(s.nr);
+  const q = S.route.pts[s.iBest], c = at(Math.max(0, s.from - 150));
+  me.setLngLat([q[0], q[1]]); updRead();
+  S.map.flyTo({ center: [q[0], q[1]], zoom: 15.6, pitch: 68, bearing: brg(c, q), duration: 1800 });
+  showStop(s, auto);
+  // nach dem Anflug die Stelle über die Infokarte schieben
+  S.map.once("moveend", () => { if (!FO.playing && $("#stop").classList.contains("on")) settleAbove([q[0], q[1]]); });
+}
+// Kamera so verschieben, dass der Punkt im freien Kartenteil über Infokarte und Steuerleiste steht
+function settleAbove(pt) {
+  if (!S.map || !mapReady) return;
+  const now = S.map.getCenter(); FO.off = null;
+  const ctr = aim(pt); S.map.jumpTo({ center: now });
+  S.map.easeTo({ center: ctr, duration: 500 });
+}
+// Vorschau: kein Service Worker
+}
