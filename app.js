@@ -101,11 +101,12 @@ async function runSearch() {
 }
 async function pickPlace(p) {
   if (busy) return; setBusy(true);
-  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} … <span class="muted">(kann bis zu einer Minute dauern, wenn die OpenStreetMap-Server ausgelastet sind)</span>`);
+  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} … <span class="muted">(kann bis zu zwei Minuten dauern, wenn die OpenStreetMap-Server ausgelastet sind)</span>`);
   let r;
   try { r = await T.routesNear(p); } catch (e) { r = { routes: [], errors: [e.message] }; }
   setBusy(false);
   const err = r.errors.length ? `<p class="muted">Nicht erreichbar: ${esc(r.errors.join("; "))}</p>` : "";
+  if (!r.routes.length && r.errors.length) { status(`Die Tourendaten waren gerade nicht abrufbar (${esc(r.errors.join("; "))}). Die öffentlichen OpenStreetMap-Server sind oft ausgelastet. Bitte in ein paar Minuten noch einmal versuchen oder eine GPX-Datei laden.`, "warn"); return; }
   if (!r.routes.length) { status(`Für ${esc(p.name)} ist in OpenStreetMap${p.lon > 5.9 && p.lon < 10.5 ? " und bei swisstopo" : ""} keine Skitour eingetragen.${err} Lade stattdessen eine GPX-Datei der Tour (z. B. aus outdooractive, Bergsteigen.com oder von deiner Uhr).`, "warn"); return; }
   status(`Gefundene Routen bei ${esc(p.name)}. Bitte prüfen, ob es die gemeinte ist: Die Daten sind oft lückenhaft.${err}`);
   S.cands = r.routes;

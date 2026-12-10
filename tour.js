@@ -326,21 +326,24 @@
 .r out geom;
 way(r.r)["piste:type"="downhill"]->.dh; .dh out ids;
 way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
-    // Der Hauptserver ist oft überlastet: dann die anderen öffentlichen Server probieren
-    const urls = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-                  "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-    let err;
-    for (let i = 0; i < urls.length; i++) {
+    // Die öffentlichen Server sind oft überlastet: zwei gleichzeitig fragen, die erste gültige Antwort zählt
+    const ask = async (u, ms) => {
       try {
-        const r = await timeoutFetch(urls[i], { method: "POST", body: new URLSearchParams({ data: q }) }, i ? 30000 : 15000);
+        const r = await timeoutFetch(u, { method: "POST", body: new URLSearchParams({ data: q }) }, ms);
         const t = await r.text();
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = JSON.parse(t);
         if (d.remark && /error/i.test(d.remark) && !(d.elements || []).length) throw new Error(d.remark);
         return d;
-      } catch (e) { err = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e.name === "SyntaxError" ? new Error("Server gestört") : e; if (i === 1) await new Promise(r => setTimeout(r, 1500)); }
+      } catch (e) { throw e.name === "AbortError" ? new Error("Zeitüberschreitung") : e.name === "SyntaxError" ? new Error("Server gestört") : e; }
+    };
+    const MAIN = "https://overpass-api.de/api/interpreter", RU = "https://maps.mail.ru/osm/tools/overpass/api/interpreter";
+    try { return await Promise.any([ask(MAIN, 55000), ask(RU, 55000)]); }
+    catch (e) {
+      await new Promise(r => setTimeout(r, 2000));
+      try { return await Promise.any([ask(MAIN, 55000), ask("https://overpass.private.coffee/api/interpreter", 55000)]); }
+      catch (e2) { throw new Error("Server überlastet"); }
     }
-    throw err;
   }
 
   // Routenvorschläge rund um einen Gipfel
