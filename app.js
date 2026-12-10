@@ -152,9 +152,9 @@ function compute() {
 
 // ---------- Lagebericht ----------
 const LEVEL_TXT = ["", "gering", "mäßig", "erheblich", "groß", "sehr groß"];
-function rose(aspects) {
+function rose(aspects, size) {
   const on = new Set(aspects), c = 32, R = 30;
-  return `<svg viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Expositionen: ${esc(aspects.join(", "))}">` +
+  return `<svg viewBox="0 0 64 64" width="${size || 64}" height="${size || 64}" role="img" aria-label="Expositionen: ${esc(aspects.join(", "))}">` +
     L.SECTORS.map((s, i) => {
       const a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180;
       return `<path d="M${c},${c} L${c + R * Math.cos(a0)},${c + R * Math.sin(a0)} A${R},${R} 0 0 1 ${c + R * Math.cos(a1)},${c + R * Math.sin(a1)} Z" fill="${on.has(s) ? "#2a2823" : "#e9e2d0"}" stroke="#fbf9f3" stroke-width="1.5"/>`;
@@ -235,7 +235,7 @@ function renderList() {
   h += sp.map(s => `<button class="card spot" data-i="${s.nr - 1}"><div class="mk">${s.nr}</div><div>
       <b>km ${(s.from / 1000).toFixed(1).replace(".", ",")}–${(s.to / 1000).toFixed(1).replace(".", ",")} · ${L.fmtM(s.ele)}</b>
       <p>${esc(s.reason)}</p>
-      <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr></table></div></button>`).join("");
+      <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr><tr><td>Gefahrenstufe</td><td>${spotInfo(s).ratings.map(r => `<span class="lvl sm l${r.level}">${r.level}</span>`).join(" ") || "–"}</td></tr></table></div></button>`).join("");
   const steep = S.res.flags.filter(f => f.steep).length;
   h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, auf der Karte in den Farben der Hangneigung (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°).</p>`;
   $("#list").innerHTML = h;
@@ -289,6 +289,16 @@ function ensureMap() {
     map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
+    // Antippen des dunklen Bands (großzügige Trefferfläche) öffnet die Infokarte der Stelle
+    map.on("click", e => {
+      if (!S.res || !S.res.spots.length) return;
+      const r = 16, hits = map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ["crit-halo"] });
+      if (!hits.length) return;
+      const p = S.route.pts; let bi = 0, bd = Infinity;
+      for (let i = 0; i < p.length; i++) { const q = map.project([p[i][0], p[i][1]]), d = (q.x - e.point.x) ** 2 + (q.y - e.point.y) ** 2; if (d < bd) { bd = d; bi = i; } }
+      const s = S.res.spots.reduce((a, s) => { const d = bi < s.i0 ? s.i0 - bi : bi > s.i1 ? bi - s.i1 : 0; return !a || d < a[1] ? [s, d] : a; }, null)[0];
+      gotoSpot(s, false);
+    });
     mapReady = true; drawRoute();
     document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
   };
@@ -321,6 +331,43 @@ const empty = () => ({ type: "FeatureCollection", features: [] });
 const line = (c, props) => ({ type: "Feature", properties: props || {}, geometry: { type: "LineString", coordinates: c } });
 // Hangneigungsklasse (30/35/40/45) des steilsten Werts an oder über der Spur, 0 = flacher als 30°
 const slopeClass = v => v > 45 ? 45 : v > 40 ? 40 : v > 35 ? 35 : v > 30 ? 30 : 0;
+// Was der Lagebericht für eine markierte Stelle sagt: Gefahrenstufe(n) in dieser Höhe und die passenden Lawinenprobleme
+function spotInfo(s) {
+  const hit = (above, below) => { const lo = L.bound(above, S.regionKey), hi = L.bound(below, S.regionKey);
+    return (lo == null || s.ele >= lo) && (hi == null || s.ele <= hi); };
+  const ratings = [], seen = new Set();
+  for (const b of S.bulletins) for (const r of b.ratings || []) {
+    if (!r.level || !hit(r.above, r.below)) continue;
+    const k = r.level + "|" + (r.period || ""); if (seen.has(k)) continue; seen.add(k); ratings.push(r);
+  }
+  // Problem aus dem Bericht; fehlt ein eigener Text zum Problem (z. B. Bayern, Österreich), die Gefahrenbeurteilung des Berichts
+  const probs = [], seenP = new Set();
+  for (const b of S.bulletins) for (const p of b.problems || []) {
+    if (!s.problems.includes(p.name) || !(p.aspects || []).includes(s.sector) || !hit(p.above, p.below)) continue;
+    const text = p.comment || b.activity || "", k = [p.name, p.aspects.join(), p.period, text].join("|");
+    if (seenP.has(k)) continue; seenP.add(k); probs.push(Object.assign({}, p, { text }));
+  }
+  return { ratings, probs };
+}
+const kmf = m => (m / 1000).toFixed(1).replace(".", ",");
+function ratingHTML(r) { return `<div class="rating"><span class="lvl l${r.level}">${r.level}</span><span>${esc(LEVEL_TXT[r.level] || "")}${r.above ? " oberhalb " + esc(r.above) : ""}${r.below ? " unterhalb " + esc(r.below) : ""}${r.period ? " · " + esc(r.period) : ""}</span></div>`; }
+function spotCard(s, auto) {
+  const { ratings, probs } = spotInfo(s);
+  return `<div class="sp-head"><div class="mk">${s.nr}</div><div style="flex:1"><b>Stelle ${s.nr}</b><div class="muted">km ${kmf(s.from)}–${kmf(s.to)}</div></div>
+      <button class="btn sec" id="stopX" style="min-height:38px;padding:0 12px">${auto ? "Weiter" : "Schließen"}</button></div>
+    ${auto ? `<div class="bar"><i id="bar"></i></div>` : ""}
+    <div class="sp-facts">
+      <div><span class="lbl">Hangneigung</span><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> <span class="muted">${s.where === "spot" ? "an der Spur" : "über der Spur"}</span></div>
+      <div><span class="lbl">Exposition</span>${esc(s.sectorName)}</div>
+      <div><span class="lbl">Höhe</span>${L.fmtM(s.ele)}</div>
+    </div>
+    <div class="sp-sec"><span class="lbl">Gefahrenstufe in dieser Höhe</span>${ratings.length ? ratings.map(ratingHTML).join("") : `<p class="muted">Keine Angabe im Lagebericht.</p>`}</div>
+    <div class="sp-sec"><span class="lbl">Passendes Lawinenproblem</span>${probs.length ? probs.map(p => { return `<div class="prob">${rose(p.aspects, 48)}<div><b class="pn">${esc(p.name)}</b>${p.period ? ` <span class="muted">${esc(p.period)}</span>` : ""}
+        <div class="muted">${p.above ? "oberhalb " + esc(p.above) : ""}${p.above && p.below ? ", " : ""}${p.below ? "unterhalb " + esc(p.below) : ""}${!p.above && !p.below ? "alle Höhen" : ""} · ${esc(p.aspects.join(", "))}</div>
+        ${p.text ? `<button class="lnk" data-more>Text aus dem Lagebericht ▾</button><p class="prose" hidden>${esc(p.text)}</p>` : ""}</div></div>`; }).join("") : `<p>${esc(s.reason)}</p>`}</div>
+    <p style="margin:10px 0 0"><button class="btn sec" id="toLB" style="min-height:40px">Ganzer Lagebericht</button></p>`;
+}
+
 function classRuns() {
   const out = [], p = S.route.pts, cls = p.map(q => slopeClass(Math.max(q[F.slope], q[F.slopeA])));
   let cur = null, c0 = 0;
@@ -410,7 +457,11 @@ function camera(dt) {
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
   if (FO.touch || !FO.follow) return;
   // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
-  S.map.jumpTo({ center: aim(c), bearing: FO.bearing });
+  // Bildausschnitt weich nachführen: wenn die Infokarte auf- oder zugeht, gleitet die Position mit statt zu springen
+  S.map.jumpTo({ bearing: FO.bearing });
+  const prev = FO.off; aim(c);
+  if (prev && FO.off) { const k = Math.min(1, dt * 2.5); FO.off = [prev[0] + (FO.off[0] - prev[0]) * k, prev[1] + (FO.off[1] - prev[1]) * k]; }
+  S.map.jumpTo({ center: FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]] });
 }
 // Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
 // eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
@@ -458,10 +509,10 @@ function updRead() {
 function tick(ts) {
   if (!FO.playing) return;
   const dt = Math.min(0.25, (ts - (FO.last || ts)) / 1000); FO.last = ts;
-  if (FO.hold > 0) { FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 7 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
+  if (FO.hold > 0) { FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 9 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
   const next = FO.s + dt * BASE * FO.speed;
   const s = S.res.spots.find(s => !FO.shown.has(s.nr) && s.from - 120 <= next && s.from - 120 > FO.s - 1);
-  if (s) { FO.s = Math.max(FO.s, s.from - 120); FO.shown.add(s.nr); showStop(s, true); FO.hold = 7; }
+  if (s) { FO.s = Math.max(FO.s, s.from - 120); FO.shown.add(s.nr); showStop(s, true); FO.hold = 9; camera(dt); if (FO.follow && !FO.touch) settleAbove(at(FO.s)); }
   else FO.s = next;
   camera(dt);
   if (FO.s >= total()) { pause(); FO.s = total(); }
@@ -497,9 +548,10 @@ $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) %
 $("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
   const st = $("#stop");
-  st.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><div><b>Stelle ${s.nr}</b> · km ${(s.from / 1000).toFixed(1).replace(".", ",")} · ${L.fmtM(s.ele)}</div>
-    <button class="btn sec" id="stopX" style="min-height:36px;padding:0 10px">${auto ? "Weiter" : "Schließen"}</button></div><p style="margin:6px 0 0">${esc(s.reason)}</p>${auto ? `<div class="bar"><i id="bar"></i></div>` : ""}`;
+  st.innerHTML = spotCard(s, auto); st.scrollTop = 0;
   st.classList.add("on");
+  st.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const t = b.nextElementSibling; t.hidden = !t.hidden; b.textContent = "Text aus dem Lagebericht " + (t.hidden ? "▾" : "▴"); if (FO.hold > 0) FO.hold = 1e9; }); // beim Weiterlesen nicht automatisch weiterfliegen
+  $("#toLB").onclick = () => { FO.hold = 0; hideStop(); show("lb"); };
   $("#stopX").onclick = () => { FO.hold = 0; hideStop(); };
 }
 function hideStop() { $("#stop").classList.remove("on"); }
@@ -509,6 +561,15 @@ function gotoSpot(s, auto) {
   me.setLngLat([q[0], q[1]]); updRead();
   S.map.flyTo({ center: [q[0], q[1]], zoom: 15.6, pitch: 68, bearing: brg(c, q), duration: 1800 });
   showStop(s, auto);
+  // nach dem Anflug die Stelle über die Infokarte schieben
+  S.map.once("moveend", () => { if (!FO.playing && $("#stop").classList.contains("on")) settleAbove([q[0], q[1]]); });
+}
+// Kamera so verschieben, dass der Punkt im freien Kartenteil über Infokarte und Steuerleiste steht
+function settleAbove(pt) {
+  if (!S.map || !mapReady) return;
+  const now = S.map.getCenter(); FO.off = null;
+  const ctr = aim(pt); S.map.jumpTo({ center: now });
+  S.map.easeTo({ center: ctr, duration: 500 });
 }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
