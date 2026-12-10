@@ -312,6 +312,9 @@ function ensureMap() {
   const up = e => { if (!e.touches || e.touches.length === 0) { FO.down = false; setTimeout(waitEnd, 50); } };
   cont.addEventListener("touchend", up); cont.addEventListener("touchcancel", up); window.addEventListener("mouseup", up);
   map.on("load", init); map.on("styledata", init);
+  // MapLibre 4 hält nach easeTo/flyTo/fitBounds die Geländehöhe der Kartenmitte fest und gibt sie nicht wieder frei.
+  // Dann stimmt beim Fly-over (jumpTo) die Höhe nicht, und die eigene Position rutscht aus dem Bild.
+  map.on("moveend", () => { if (map.terrain && !map.isMoving()) map._elevationFreeze = false; });
   const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
 }
 const empty = () => ({ type: "FeatureCollection", features: [] });
@@ -358,7 +361,32 @@ function drawRoute() {
   me.setLngLat([p[0][0], p[0][1]]).addTo(map);
   FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 60, bottom: 140, left: 30, right: 60 }, pitch: 55, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  const cv = map.getCanvas(), hudH = cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
+  // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
+  const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
+  // zweimal: gleich nach dem Zoomen und noch einmal, wenn die Geländekacheln geladen sind
+  map.once("moveend", () => { fitRoute(hudH); map.once("idle", () => { if (seq === FO.fitSeq && !FO.playing && !FO.touch) fitRoute(hudH); }); });
+}
+function fitRoute(hudH) {
+  const map = S.map, p = S.route.pts, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const box = [30, 80, w - 60, h - hudH - 30]; // links, oben, rechts, unten
+  const step = Math.max(1, Math.floor(p.length / 80));
+  for (let k = 0; k < 4; k++) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < p.length; i += step) { const q = map.project([p[i][0], p[i][1]]); if (!isFinite(q.y)) continue; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const s = map.project([p[0][0], p[0][1]]); y1 = Math.max(y1, s.y); y0 = Math.min(y0, s.y);
+    if (x0 >= box[0] && y0 >= box[1] && x1 <= box[2] && y1 <= box[3]) return;
+    const ratio = Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1]));
+    if (ratio > 1) map.jumpTo({ zoom: map.getZoom() - Math.log2(ratio) - 0.1 });
+    else {
+      const dx = (x0 + x1) / 2 - (box[0] + box[2]) / 2, dy = (y0 + y1) / 2 - (box[1] + box[3]) / 2;
+      const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx, h / 2 + dy]);
+      if (!sh || !isFinite(sh.lng)) return;
+      const c = map.getCenter(); map.jumpTo({ center: [c.lng + sh.lng - mid.lng, c.lat + sh.lat - mid.lat] });
+    }
+  }
 }
 
 const FO = { follow: true, touch: false, zoom: 15.9, pitch: 72, s: 0, playing: false, speed: 1, shown: new Set(), bearing: null, last: 0, hold: 0 };
@@ -382,7 +410,32 @@ function camera(dt) {
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
   if (FO.touch || !FO.follow) return;
   // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
-  S.map.jumpTo({ center: [c[0], c[1]], bearing: FO.bearing });
+  S.map.jumpTo({ center: aim(c), bearing: FO.bearing });
+}
+// Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
+// eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
+// im unteren Teil des sichtbaren Bereichs steht (über der Steuerleiste). Nur Rechnung, kein Neuzeichnen.
+function aim(c) {
+  const map = S.map, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
+  const hud = document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top;
+  const want = [w / 2, Math.max(80, Math.min(h, hud) * 0.62)];
+  let ctr = FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]];
+  for (let k = 0; k < 6; k++) {
+    map.jumpTo({ center: ctr });
+    const pt = map.project([c[0], c[1]]);
+    if (!isFinite(pt.x) || !isFinite(pt.y)) break;
+    const dx = pt.x - want[0], dy = pt.y - want[1];
+    if (Math.hypot(dx, dy) < 2) break;
+    const lim = Math.min(1, (h * 0.4) / Math.hypot(dx, dy)); // große Sprünge begrenzen
+    const mid = map.unproject([w / 2, h / 2]), sh = map.unproject([w / 2 + dx * lim, h / 2 + dy * lim]);
+    if (!sh || !isFinite(sh.lng)) break;
+    ctr = [ctr[0] + sh.lng - mid.lng, ctr[1] + sh.lat - mid.lat];
+  }
+  // Sicherheitsnetz: Wenn die Rechnung danebenliegt (z. B. Kamera am Gipfel im Gelände), einfach mittig auf die Position
+  const pt = map.project([c[0], c[1]]), far = Math.abs(ctr[0] - c[0]) > 0.01 || Math.abs(ctr[1] - c[1]) > 0.007;
+  if (far || !(pt.y > 40 && pt.y < Math.min(h, hud) - 20)) { FO.off = null; map.jumpTo({ center: [c[0], c[1]] }); return [c[0], c[1]]; }
+  FO.off = [ctr[0] - c[0], ctr[1] - c[1]];
+  return ctr;
 }
 function endTouch() {
   if (!FO.touch) return;
@@ -417,16 +470,29 @@ function tick(ts) {
 function play() {
   if (!S.map || !mapReady) return;
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
-  FO.playing = true; FO.last = 0; FO.bearing = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
+  FO.playing = true; FO.last = 0; FO.bearing = null; FO.off = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
   // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
   const close = S.map.getZoom() >= 13;
-  S.map.easeTo({ center: [c[0], c[1]], zoom: close ? S.map.getZoom() : FO.zoom, pitch: close ? S.map.getPitch() : FO.pitch, bearing: brg(c, at(FO.s + 350)), duration: 1500 });
-  setTimeout(() => requestAnimationFrame(tick), 1500);
+  const z = close ? S.map.getZoom() : FO.zoom, pi = close ? S.map.getPitch() : FO.pitch, be = brg(c, at(FO.s + 350));
+  // Anflug selbst steuern (statt easeTo): In jedem Bild wird die Position neu ins Bild gerechnet,
+  // so bleibt der Startpunkt während des Heranzoomens sichtbar.
+  const map = S.map, c0 = map.getCenter(), z0 = map.getZoom(), p0 = map.getPitch(), b0 = map.getBearing();
+  const db = ((be - b0 + 540) % 360) - 180, t0 = performance.now(), D = 1500;
+  FO.off = null; FO.approach = true;
+  const stepA = now => {
+    if (!FO.playing || FO.touch) { FO.approach = false; if (FO.playing) requestAnimationFrame(tick); return; }
+    const t = Math.min(1, (now - t0) / D), k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    map.jumpTo({ zoom: z0 + (z - z0) * k, pitch: p0 + (pi - p0) * k, bearing: b0 + db * k });
+    const a = aim(c);
+    map.jumpTo({ center: [c0.lng + (a[0] - c0.lng) * k, c0.lat + (a[1] - c0.lat) * k] });
+    if (t < 1) requestAnimationFrame(stepA); else { FO.approach = false; FO.bearing = be; requestAnimationFrame(tick); }
+  };
+  requestAnimationFrame(stepA);
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
 $("#play").onclick = () => FO.playing ? pause() : play();
-$("#follow").onclick = () => { setFollow(true); if (mapReady) { const c = at(FO.s); S.map.easeTo({ center: [c[0], c[1]], duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
+$("#follow").onclick = () => { setFollow(true); if (mapReady && !FO.playing) { const c = at(FO.s); const now = S.map.getCenter(); const ctr = aim(c); S.map.jumpTo({ center: now }); S.map.easeTo({ center: ctr, duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
 $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
 $("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
