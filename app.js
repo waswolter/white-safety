@@ -21,6 +21,11 @@ const allTours = () => mine().concat(S.routes ? S.routes.tours : []);
 
 // ---------- Navigation ----------
 function show(v) {
+  // Ohne gewählte Tour gibt es keinen Lagebericht, Fly-over und keine Stellen: zur Tourauswahl
+  if (!S.tour && ["lb", "map", "list"].includes(v)) {
+    if (S.routes) status("Bitte zuerst eine Tour wählen: eine Testtour antippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
+    v = "tour";
+  }
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.v === v));
   if (v === "map") ensureMap();
@@ -36,8 +41,9 @@ Promise.all([
 ]).then(([routes, data]) => {
   S.routes = routes; S.data = data;
   renderTours(); renderSources();
-  const t = allTours().find(x => x.id === store.get("tour")) || routes.tours[0];
-  selectTour(t.id, store.get("route", 0));
+  // Beim ersten Start ist keine Tour gewählt
+  const t = allTours().find(x => x.id === store.get("tour"));
+  if (t) selectTour(t.id, store.get("route", 0));
   const h = location.hash.slice(1);
   if (["tour", "lb", "map", "list", "info"].includes(h)) show(h);
 }).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
@@ -65,7 +71,7 @@ function renderTours() {
     const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Löschen?"; return; }
     saveMine(mine().filter(x => x.id !== t.id));
-    if (S.tour && S.tour.id === t.id) selectTour(S.routes.tours[0].id, 0);
+    if (S.tour && S.tour.id === t.id) clearTour();
     renderTours();
   });
 }
@@ -138,9 +144,16 @@ function selectTour(id, ri) {
   S.regionKey = L.regionKey(S.regionID) || t.region;
   document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === t.routes.indexOf(S.route)));
   document.querySelectorAll(".tour").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id));
-  $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt");
+  $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt"); $("#hdr").classList.remove("none");
+  if ($("#nstat").textContent.startsWith("Bitte zuerst")) status("");
   compute();
 }
+
+function clearTour() {
+  S.tour = S.route = S.res = null; store.set("tour", null); pause();
+  $("#hdr").textContent = "keine"; $("#hdr").classList.add("none");
+}
+$("#hdrBtn").onclick = () => show("tour");
 
 function compute() {
   const t = S.tour;

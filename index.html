@@ -39,7 +39,11 @@ header h1{font-size:21px;margin:0;font-weight:700;letter-spacing:.1em;white-spac
 header h1 small{display:block;font:500 11px/1.3 "Barlow",system-ui,sans-serif;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-top:3px}
 .logo{width:30px;height:30px;flex:none}
 @media(max-width:420px){header h1 small{display:none}header{padding-bottom:11px}}
-header .sub{font-size:13px;line-height:1.3;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--muted);margin-left:auto;text-align:right;max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-style:italic}
+header .sub{margin-left:auto;max-width:54%;border:0;background:none;padding:2px 0 2px 8px;text-align:right;color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-end;min-height:44px;justify-content:center}
+header .sub .k{font:700 11px/1.2 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+header .sub .k::after{content:" ›"}
+#hdr{font-size:13.5px;line-height:1.25;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+#hdr.none{font-weight:400;font-style:italic;color:var(--muted)}
 main{flex:1;position:relative;overflow:hidden;margin-top:4.5px}
 main::before{content:"";position:absolute;inset:0;background:url(contours.svg) 0 0/520px;opacity:.16;pointer-events:none}
 .view{position:absolute;inset:0;overflow-y:auto;padding:18px 16px 28px;display:none}
@@ -132,7 +136,7 @@ ul{padding-left:20px}li{margin:4px 0}
 </style>
 </head>
 <body>
-<header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><div class="sub" id="hdr">Testversion</div></header>
+<header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><button class="sub" id="hdrBtn" aria-label="Gewählte Tour, zur Tourauswahl"><span class="k">Gewählte Tour</span><span id="hdr" class="none">keine</span></button></header>
 <main>
   <section class="view on" id="v-tour">
     <h2>Tour wählen</h2>

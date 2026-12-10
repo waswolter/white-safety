@@ -1,5 +1,5 @@
 // Einfacher Service Worker: App-Dateien zuerst aus dem Netz, sonst aus dem Cache.
-const C = "ws-v7", FILES = ["./", "index.html", "contours.svg", "app.js", "logic.js", "tour.js", "regions.json", "routes.json", "data.json", "manifest.webmanifest", "icon-192.png"];
+const C = "ws-v8", FILES = ["./", "index.html", "contours.svg", "app.js", "logic.js", "tour.js", "regions.json", "routes.json", "data.json", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
