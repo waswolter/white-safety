@@ -332,7 +332,7 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
     let err;
     for (let i = 0; i < urls.length; i++) {
       try {
-        const r = await timeoutFetch(urls[i], { method: "POST", body: new URLSearchParams({ data: q }) }, 35000);
+        const r = await timeoutFetch(urls[i], { method: "POST", body: new URLSearchParams({ data: q }) }, i ? 30000 : 15000);
         const t = await r.text();
         if (!r.ok) throw new Error("HTTP " + r.status);
         const d = JSON.parse(t);
@@ -380,7 +380,7 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
         const line = m => m.geometry.map(c => [c.lon, c.lat]);
         out.push({ src: "osm", label: tg.name || tg.description || "Skitour (ohne Namen)", diff: tg["piste:difficulty"],
           lines: mem.filter(m => !dh.has(m.ref)).map(line), downLines: mem.filter(m => dh.has(m.ref)).map(line),
-          url: "https://www.openstreetmap.org/relation/" + r.id, peak: [place.lon, place.lat], peakName });
+          url: "https://www.openstreetmap.org/relation/" + r.id, peak: [place.lon, place.lat], peakName: tg.name || peakName });
       }
       const ways = els.filter(e => e.type === "way" && e.geometry && !inRel.has(e.id));
       if (ways.length) out.push({ src: "osmways", label: `Einzelne Skitouren-Wege aus OpenStreetMap (${ways.length})`, lines: ways.map(w => w.geometry.map(c => [c.lon, c.lat])),

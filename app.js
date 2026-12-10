@@ -101,7 +101,7 @@ async function runSearch() {
 }
 async function pickPlace(p) {
   if (busy) return; setBusy(true);
-  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} …`);
+  $("#results").innerHTML = ""; status(`Suche Skitouren bei ${esc(p.name)} … <span class="muted">(kann bis zu einer Minute dauern, wenn die OpenStreetMap-Server ausgelastet sind)</span>`);
   let r;
   try { r = await T.routesNear(p); } catch (e) { r = { routes: [], errors: [e.message] }; }
   setBusy(false);

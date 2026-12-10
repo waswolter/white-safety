@@ -1,6 +1,6 @@
 # White Safety – Testversion
 
-Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Tirol und Graubünden, 3D-Fly-over über bekannte Skitourenrouten und markierte Stellen, an denen die Route durch Gelände führt, das der Lagebericht als kritisch beschreibt.
+Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Südtirol, Trentino und die Schweiz, Suche nach beliebigen Skitouren (OpenStreetMap, swisstopo) oder GPX-Import, 3D-Fly-over über die Route und markierte Stellen, an denen die Route durch Gelände führt, das der Lagebericht als kritisch beschreibt.
 
 **Die App gibt kein Urteil wie „sicher“ oder „unsicher“.** Sie ist ein Testprojekt und ersetzt weder den offiziellen Lagebericht noch Ausbildung oder Beurteilung vor Ort.
 
@@ -9,14 +9,17 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Tirol und Graubü
 | Datei | Inhalt |
 |---|---|
 | `index.html`, `app.js` | App (MapLibre mit 3D-Gelände, fünf Ansichten) |
+| `tour.js` | Neue Tour: Suche (Nominatim, Overpass, swisstopo), GPX-Import, Geländeauswertung im Browser, Zuordnung zur Lagebericht-Region |
+| `regions.json` | Vereinfachte Umrisse der EAWS-Mikroregionen (`scripts/build_regions.py`) |
 | `logic.js` | Regel für kritische Stellen (Hangneigung > 30°, Exposition und Höhe eines Lawinenproblems) |
-| `routes.json` | Vorberechnete Routen mit Höhe, Hangneigung und Exposition alle 15 m, auch für das Gelände oberhalb |
+| `routes.json` | Vorberechnete Testrouten mit Höhe, Hangneigung und Exposition alle 15 m, auch für das Gelände oberhalb |
 | `data.json` | Aktueller Lagebericht, zweimal täglich per GitHub Action (`.github/workflows/lagebericht.yml`) |
 | `scripts/` | `fetch_bulletins.py` (Lagebericht), `process.py` und `build.py` (Routen und Gelände auswerten) |
 
 ## Quellen
 
-- Lageberichte: Lawinenwarndienst Bayern, Lawinenwarndienst Tirol (über EAWS / avalanche.report), SLF (CC BY 4.0)
-- Routen Bayern: © OpenStreetMap-Mitwirkende (ODbL)
-- Routen Graubünden: Skitourenrouten © swisstopo
+- Lageberichte: Lawinenwarndienste Bayern, Österreich, Südtirol, Trentino (über EAWS / avalanche.report), SLF (CC BY 4.0)
+- Regionsgrenzen: EAWS-Mikroregionen (CC0)
+- Routen und Ortssuche: © OpenStreetMap-Mitwirkende (ODbL)
+- Routen Schweiz: Skitourenrouten © swisstopo
 - Karte: OpenTopoMap (CC-BY-SA), Gelände: Mapzen Terrain Tiles (AWS Open Data)
