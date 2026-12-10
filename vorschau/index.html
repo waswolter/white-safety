@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>White Safety</title>
+<meta name="theme-color" content="#f3efe4">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+/* Topo-Look: Papier, Höhenlinien, Kartenschrift. Hangneigungsfarben (30/35/40/45°) als Leitfarben.
+   Gefahrenstufen behalten die offiziellen EAWS-Farben und sind immer als nummerierte Quadrate gezeichnet. */
+:root{
+  --paper:#f3efe4;--paper2:#e9e2d0;--card:#fbf9f3;--ink:#2a2823;--muted:#6b6455;--line:#d6cab0;--contour:#9c6b3c;
+  --water:#2f6fa8;--glacier:#dfeaf2;
+  --s30:#f4d81c;--s35:#f39200;--s40:#e2231a;--s45:#8e3a8c;
+  --act:#74306f;--act2:#5d2459;
+  --crit:#1d1b18;
+  --r:6px;
+  font:16px/1.5 "Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);
+  font-variant-numeric:tabular-nums}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
+.cond,h1,h2,h3,nav button,.tag,.btn,.legend .t,.lbl{font-family:"Barlow Condensed","Barlow",system-ui,sans-serif}
+header{position:relative;z-index:3;background:var(--paper) url(contours.svg) -60px -140px/520px;color:var(--ink);
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1.5px solid var(--ink)}
+header::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(243,239,228,.94) 0,rgba(243,239,228,.82) 60%,rgba(243,239,228,.6));pointer-events:none}
+header>*{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:4.5px;z-index:2;
+  background:linear-gradient(90deg,var(--s30) 0 25%,var(--s35) 25% 50%,var(--s40) 50% 75%,var(--s45) 75%)}
+header h1{font-size:21px;margin:0;font-weight:700;letter-spacing:.1em;white-space:nowrap;text-transform:uppercase;line-height:1}
+header h1 small{display:block;font:500 11px/1.3 "Barlow",system-ui,sans-serif;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-top:3px}
+.logo{width:30px;height:30px;flex:none}
+@media(max-width:420px){header h1 small{display:none}header{padding-bottom:11px}}
+header .sub{font-size:13px;line-height:1.3;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--muted);margin-left:auto;text-align:right;max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-style:italic}
+main{flex:1;position:relative;overflow:hidden;margin-top:4.5px}
+main::before{content:"";position:absolute;inset:0;background:url(contours.svg) 0 0/520px;opacity:.16;pointer-events:none}
+.view{position:absolute;inset:0;overflow-y:auto;padding:18px 16px 28px;display:none}
+.view.on{display:block}
+#v-map{padding:0;display:none}#v-map.on{display:block}
+nav{display:flex;background:var(--card);border-top:1.5px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 2px 7px;font-weight:600;font-size:12.5px;line-height:1.1;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);min-height:56px;position:relative;cursor:pointer}
+nav button svg{display:block;margin:0 auto 3px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current=true]{color:var(--act)}
+nav button[aria-current=true]::before{content:"";position:absolute;top:-1.5px;left:22%;right:22%;height:3px;background:var(--act)}
+h2{font-size:26px;margin:2px 0 12px;line-height:1.05;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+h3{font-size:15px;margin:20px 0 6px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);display:flex;align-items:center;gap:10px}
+h3::after{content:"";flex:1;height:1px;background:repeating-linear-gradient(90deg,var(--contour) 0 6px,transparent 6px 10px);opacity:.6}
+.card h3:first-child,.card>h3{margin-top:14px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0;position:relative}
+.tour{display:block;width:100%;text-align:left;font:inherit;color:inherit}
+.tour[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--act)}
+.tour b{font:700 20px/1.15 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
+.routes{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.rbtn{display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:10px;font:inherit;color:var(--ink);text-align:left;min-height:46px;cursor:pointer}
+.rbtn[aria-pressed=true]{background:#f3e9f2;border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
+.tag{font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px 1px;border-radius:3px;white-space:nowrap;border:1.3px solid var(--ink);color:var(--ink);background:transparent}
+.tag.up{background:var(--ink);color:var(--paper)}.tag.down{border-style:dashed}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 18px;border-radius:var(--r);border:1.5px solid var(--act);background:var(--act);color:#fff;font-weight:700;font-size:16px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.btn:active{background:var(--act2)}
+.btn:disabled{opacity:.5}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn:focus-visible,.rbtn:focus-visible,nav button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--s35);outline-offset:2px}
+input[type=search],select{background:#fff;border:1.3px solid var(--ink);border-radius:var(--r);color:var(--ink);font:inherit}
+/* Gefahrenstufen: offizielle EAWS-Farben, immer mit Zahl und dunklem Rand */
+.lvl{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:3px;font:800 20px/1 "Barlow Condensed",system-ui,sans-serif;color:#000;border:1.5px solid var(--ink)}
+.l1{background:#ccff66}.l2{background:#ffff00}.l3{background:#ff9900}.l4{background:#ff0000;color:#fff}.l5{background:#000;color:#fff;background-image:repeating-linear-gradient(45deg,#ff0000 0 6px,#000 6px 12px)}
+.rating{display:flex;align-items:center;gap:12px;margin:8px 0}
+.prob{display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:start;padding:12px 0;border-top:1px dashed var(--line)}
+.prob:first-of-type{border-top:0}
+.prose{white-space:pre-line}
+.warn{background:#fbf5e3;border-color:#d9b65e;border-left:4px solid var(--s35)}
+.err{background:#fbecea;border-color:#e0a49e;border-left:4px solid var(--crit)}
+#map{position:absolute;inset:0;background:var(--paper2)}
+.hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.hud>*{pointer-events:auto}
+.ctrl{background:rgba(251,249,243,.97);border:1.3px solid var(--ink);border-radius:var(--r);padding:8px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 10px rgba(42,40,35,.25)}
+.ctrl .btn{padding:0 14px}
+#play{font-family:system-ui,sans-serif;font-size:18px}
+.ctrl input[type=range]{flex:1;height:44px;accent-color:var(--act)}
+.ctrl .read{font-size:13px;color:var(--muted);white-space:nowrap;text-align:right;min-width:82px;line-height:1.35}
+.stop{background:var(--card);border:1.3px solid var(--ink);border-radius:var(--r);padding:12px 14px;box-shadow:0 2px 14px rgba(42,40,35,.3);border-left:8px solid var(--crit);display:none}
+.stop.on{display:block}
+.stop b{font-family:"Barlow Condensed",system-ui,sans-serif;font-size:18px;letter-spacing:.04em;text-transform:uppercase}
+.bar{height:4px;background:var(--paper2);border-radius:2px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--act);width:0}
+.legend{position:absolute;top:10px;left:10px;background:rgba(251,249,243,.95);border:1.3px solid var(--ink);border-radius:var(--r);padding:7px 10px 8px;font-size:12.5px;line-height:1.5;box-shadow:0 1px 6px rgba(42,40,35,.2);max-width:calc(100% - 70px)}
+.legend .t{display:block;font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.legend .row{display:flex;align-items:center;gap:7px}
+.legend i{display:inline-block;width:20px;height:5px;border-radius:1px;flex:none}
+.legend .sc{display:flex;margin:2px 0 4px}.legend .sc span{flex:1;text-align:center;font-weight:700;font-size:11.5px;padding:1px 6px;color:#000;min-width:34px}
+.legend .sc span:nth-child(3),.legend .sc span:nth-child(4){color:#fff}
+.legend summary{list-style:none;cursor:pointer}.legend summary::-webkit-details-marker{display:none}
+.legend[open] summary .t::after{content:" ▴"}.legend:not([open]) summary .t::after{content:" ▾"}
+.mk{width:30px;height:30px;border-radius:50%;background:var(--crit);color:#fff;font:700 15px/26px "Barlow Condensed",system-ui;text-align:center;border:2.5px solid #fff;box-shadow:0 0 0 1.5px var(--crit),0 2px 5px rgba(0,0,0,.4);cursor:pointer}
+.spot{display:grid;grid-template-columns:36px 1fr;gap:10px;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit;border-left:6px solid var(--crit)}
+.spot .mk{position:static}
+.slope{display:inline-block;padding:0 6px;border-radius:3px;font-weight:700;color:#000;border:1px solid rgba(0,0,0,.25)}
+.slope.c35{background:var(--s35)}.slope.c30{background:var(--s30)}.slope.c40{background:var(--s40);color:#fff}.slope.c45{background:var(--s45);color:#fff}
+table.facts{border-collapse:collapse;font-size:14px;margin-top:6px}table.facts td{padding:3px 12px 3px 0;border-bottom:1px dotted var(--line)}
+table.facts td:first-child{color:var(--muted)}
+.dlg{position:fixed;inset:0;background:rgba(42,40,35,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.dlg.on{display:flex}
+.dlg .card{max-width:520px;max-height:90vh;overflow:auto;border:1.5px solid var(--ink)}
+.dlg .card::before{content:"";display:block;height:5px;margin:-14px -14px 12px;background:linear-gradient(90deg,var(--s30) 0 25%,var(--s35) 25% 50%,var(--s40) 50% 75%,var(--s45) 75%)}
+a{color:var(--water);text-decoration-thickness:1px;text-underline-offset:2px}
+ul{padding-left:20px}li{margin:4px 0}
+.maplibregl-ctrl-group{border-radius:var(--r)!important;border:1.3px solid var(--ink);box-shadow:none!important;background:var(--card)!important}
+@media(min-width:900px){.view{padding:28px max(24px,calc(50% - 380px))}}
+</style>
+</head>
+<body>
+<header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><div class="sub" id="hdr">Vorschau</div></header>
+<main>
+  <section class="view on" id="v-tour">
+    <h2>Tour wählen</h2>
+    <div class="card">
+      <label for="q"><b>Neue Tour suchen</b></label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input id="q" type="search" placeholder="Gipfel oder Tour, z. B. Rotwand" autocomplete="off" enterkeyhint="search" style="flex:1;min-height:46px;padding:0 10px">
+        <button class="btn" id="qgo">Suchen</button>
+      </div>
+      <p class="muted">Sucht eingetragene Skitouren in OpenStreetMap und, in der Schweiz, bei swisstopo. Viele Touren fehlen dort oder sind lückenhaft.</p>
+      <p style="margin-top:10px"><button class="btn sec" id="gpxbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c3-1 4-6 7-6s3 4 5 4 3-3 4-4"/><circle cx="4" cy="17" r="1.6"/><circle cx="20" cy="11" r="1.6"/></svg>GPX laden</button> <span class="muted">zuverlässiger: Spur aus outdooractive, Bergsteigen.com oder von der Uhr</span></p>
+      <input type="file" id="gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+    </div>
+    <div id="nstat" class="card" hidden aria-live="polite"></div>
+    <div id="results" class="routes"></div>
+    <div id="tours"></div>
+  </section>
+  <section class="view" id="v-lb">
+    <div id="lb"></div>
+  </section>
+  <section class="view" id="v-map">
+    <div id="map"></div>
+    <details class="legend" open><summary><span class="t">Legende</span></summary>
+      <div class="lbl" style="font-size:12px">Hangneigung an oder über der Spur</div>
+      <div class="sc"><span style="background:var(--s30)">30°</span><span style="background:var(--s35)">35°</span><span style="background:var(--s40)">40°</span><span style="background:var(--s45)">45°+</span></div>
+      <div class="row"><i style="background:var(--water)"></i>Route, flacher als 30°</div>
+      <div class="row"><i style="background:var(--crit);height:8px;box-shadow:0 0 0 1.5px #fff inset"></i>Stelle mit Bezug zum Lagebericht</div>
+    </details>
+    <div class="hud">
+      <div class="stop" id="stop"></div>
+      <div class="ctrl">
+        <button class="btn" id="play" aria-label="Fly-over starten">▶</button>
+        <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position auf der Route">
+        <button class="btn sec" id="follow" hidden aria-label="Kamera folgt wieder der Route">◎ Folgen</button>
+        <button class="btn sec" id="speed" aria-label="Geschwindigkeit">1×</button>
+        <div class="read" id="read">–</div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-list">
+    <div id="list"></div>
+  </section>
+  <section class="view" id="v-info">
+    <h2>Hinweise</h2>
+    <div class="card warn"><p id="disc1"></p></div>
+    <h3>So entstehen die Markierungen</h3>
+    <p>Die Route wird alle 15 m geprüft, bei eigenen Touren direkt im Browser. Für jeden Punkt bestimmt die App aus einem Geländemodell Höhe, Hangneigung und Exposition, an der Spur und im Gelände bis 150 m direkt oberhalb (dem Gefälle bergauf folgend).</p>
+    <p>Eine Stelle wird mit einem dunklen Band und einer Nummer markiert, wenn die Spur oder das Gelände darüber <b>steiler als 30°</b> ist und in <b>Exposition und Höhe</b> in den Bereich eines Lawinenproblems aus dem aktuellen Lagebericht fällt. Die Steilheit selbst zeigt die Farbe der Linie: gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°, wie in den Hangneigungskarten von swisstopo und alpenvereinaktiv.</p>
+    <h3>Was die App nicht kann</h3>
+    <p>Geländefallen, Auslaufbereiche von weiter oben, kleinräumige Unterschiede, Triebschneeansammlungen und aktuelle Beobachtungen vor Ort. Die Lageberichte beschreiben Regionen, nicht einzelne Hänge. Jede Markierung ist eine Vereinfachung.</p>
+    <h3>Bekannte Schwächen dieser Testversion</h3>
+    <ul>
+      <li>Das Geländemodell hat ein Raster von etwa 13 m und stammt teils aus groben Quellen. Kurze Steilstufen werden flacher berechnet, als sie sind.</li>
+      <li>„Waldgrenze“ im Lagebericht wird als feste Höhe angenommen: Bayern 1.600 m, Tirol 1.800 m, Graubünden 2.000 m.</li>
+      <li>Die Lagebericht-Region wird bei eigenen Touren automatisch aus dem höchsten Punkt bestimmt, bei den Testtouren ist sie von Hand gesetzt. Die Regionsgrenzen sind vereinfacht. Bitte beim ersten Öffnen prüfen, ob die angezeigte Region stimmt, besonders bei Touren nahe einer Grenze.</li>
+      <li>Lagebericht nur für Bayern, Österreich, Südtirol, Trentino und die Schweiz.</li>
+      <li>Gesuchte Routen stammen aus OpenStreetMap oder von swisstopo, so wie sie dort eingetragen sind. Sie können unvollständig sein oder eine andere Variante zeigen als gemeint. Die App verbindet einzelne Wegstücke selbst; dabei kann eine unsinnige Linie entstehen. Bitte die Route auf der Karte prüfen.</li>
+      <li>Eigene Touren werden nur auf diesem Gerät gespeichert (höchstens 15).</li>
+      <li>Abfahrt: Wo die Quelle keine eigene Abfahrt kennt, gilt der Aufstieg auch als Abfahrt.</li>
+    </ul>
+    <h3>Datenquellen</h3>
+    <ul id="sources"></ul>
+    <p class="muted" id="stand"></p>
+    <p><button class="btn sec" id="resetDisc">Hinweis beim Start erneut zeigen</button></p>
+  </section>
+</main>
+<nav id="nav">
+  <button data-v="tour" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 9 7l4 6 2-3 7 10Z"/><path d="M6 20c2-3 5-2 6-5"/></svg>Tour</button>
+  <button data-v="lb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6"/></svg>Lagebericht</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l5-9 4 5 3-4 6 8"/><path d="M14 4l3 3-6 1-1-1z"/><path d="M15.5 7.5 13 11"/></svg>Fly-over</button>
+  <button data-v="list"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M11 7h10M11 17h10"/></svg>Stellen</button>
+  <button data-v="info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6"/></svg>Hinweise</button>
+</nav>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="card">
+    <h2 id="dlgT">Bevor du startest</h2>
+    <p id="disc2"></p>
+    <p><button class="btn" id="ok">Verstanden</button></p>
+  </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="logic.js"></script>
+<script src="tour.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
