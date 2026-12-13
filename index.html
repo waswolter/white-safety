@@ -7,11 +7,14 @@
 <meta name="theme-color" content="#f3efe4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="White Safety">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Barlow+Condensed:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
 /* Topo-Look: Papier, Höhenlinien, Kartenschrift. Hangneigungsfarben (30/35/40/45°) als Leitfarben.
    Gefahrenstufen behalten die offiziellen EAWS-Farben und sind immer als nummerierte Quadrate gezeichnet. */
@@ -137,6 +140,8 @@ ul{padding-left:20px}li{margin:4px 0}
 </head>
 <body>
 <header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><button class="sub" id="hdrBtn" aria-label="Gewählte Tour, zur Tourauswahl"><span class="k">Gewählte Tour</span><span id="hdr" class="none">keine</span></button></header>
+<div id="offline" class="card warn" hidden style="margin:10px 12px 0;flex:none;padding:8px 12px;font-size:14px"></div>
+
 <main>
   <section class="view on" id="v-tour">
     <h2>Tour wählen</h2>
@@ -217,7 +222,7 @@ ul{padding-left:20px}li{margin:4px 0}
     <p><button class="btn" id="ok">Verstanden</button></p>
   </div>
 </div>
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
 <script src="logic.js"></script>
 <script src="tour.js"></script>
 <script src="app.js"></script>

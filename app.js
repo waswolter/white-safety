@@ -40,7 +40,7 @@ Promise.all([
   fetch("data.json?t=" + Date.now()).then(r => r.json()).catch(() => null)
 ]).then(([routes, data]) => {
   S.routes = routes; S.data = data;
-  renderTours(); renderSources();
+  renderTours(); renderSources(); offlineNote();
   // Beim ersten Start ist keine Tour gewählt
   const t = allTours().find(x => x.id === store.get("tour"));
   if (t) selectTour(t.id, store.get("route", 0));
@@ -585,4 +585,11 @@ function settleAbove(pt) {
   S.map.easeTo({ center: ctr, duration: 500 });
 }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+// Hinweis ohne Netz: welcher Lagebericht-Stand angezeigt wird
+function offlineNote() {
+  const el = $("#offline"); if (!el) return;
+  el.hidden = navigator.onLine;
+  if (!navigator.onLine) el.innerHTML = `<b>Offline.</b> Angezeigt wird der zuletzt geladene Lagebericht${S.data && S.data.fetched ? " (abgerufen " + esc(fmtDate(S.data.fetched)) + ")" : ""}. Karte nur für Gebiete, die schon einmal angesehen wurden.`;
+}
+addEventListener("online", offlineNote); addEventListener("offline", offlineNote);
 }
