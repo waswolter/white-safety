@@ -35,17 +35,47 @@ function show(v) {
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
 
 // ---------- Daten laden ----------
+// Lagebericht: sofort den letzten bekannten Stand zeigen (zuletzt live geladen oder data.json als Rückfall),
+// dann bei jedem Öffnen der App direkt bei den Warndiensten nachladen. Es gibt keinen festen Zeitplan mehr.
+const LB_CACHE = "ws-lb", LB_KEY = "lb-live.json", LB_FRESH = 15 * 60 * 1000;
+const newer = (a, b) => !b || (a && new Date(a.fetched) > new Date(b.fetched)) ? a : b;
+function cachedLB() {
+  if (!window.caches) return Promise.resolve(null);
+  return caches.open(LB_CACHE).then(c => c.match(LB_KEY)).then(r => r ? r.json() : null).catch(() => null);
+}
+function saveLB(d) {
+  if (!window.caches) return;
+  caches.open(LB_CACHE).then(c => c.put(LB_KEY, new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
+}
+let lbBusy = null;
+function refreshLB(force) {
+  if (lbBusy) return lbBusy;
+  if (!force && S.data && S.data.live && Date.now() - new Date(S.data.fetched) < LB_FRESH) return Promise.resolve();
+  if (!window.WSBulletins || navigator.onLine === false) return Promise.resolve();
+  S.lbLoading = true; S.lbError = null; renderStand(); if (S.tour) renderLB();
+  lbBusy = window.WSBulletins.load(S.data).then(d => {
+    if (d.ok) { S.data = d; saveLB(d); } else S.lbError = "Die Warndienste waren gerade nicht erreichbar.";
+  }).catch(e => { S.lbError = "Aktualisieren fehlgeschlagen: " + e.message; }).then(() => {
+    S.lbLoading = false; lbBusy = null;
+    renderStand(); if (S.tour) compute();
+  });
+  return lbBusy;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshLB(); });
+
 Promise.all([
   fetch("routes.json").then(r => r.json()),
-  fetch("data.json?t=" + Date.now()).then(r => r.json()).catch(() => null)
-]).then(([routes, data]) => {
-  S.routes = routes; S.data = data;
+  fetch("data.json?t=" + Date.now()).then(r => r.json()).catch(() => null),
+  cachedLB()
+]).then(([routes, data, cached]) => {
+  S.routes = routes; S.data = newer(cached, data);
   renderTours(); renderSources();
   // Beim ersten Start ist keine Tour gewählt
   const t = allTours().find(x => x.id === store.get("tour"));
   if (t) selectTour(t.id, store.get("route", 0));
   const h = location.hash.slice(1);
   if (["tour", "lb", "map", "list", "info"].includes(h)) show(h);
+  refreshLB();
 }).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
 
 function tourCard(t) {
@@ -187,7 +217,9 @@ function renderLB() {
     groups.push([key, opts]);
   }
   let h = `<h2>Lagebericht ${esc(S.regionKey || "")}</h2>`;
-  if (!S.data) h += `<div class="card err">Der Lagebericht konnte nicht geladen werden. Bitte den offiziellen Bericht direkt öffnen.</div>`;
+  if (S.lbLoading) h += `<div class="card">Lagebericht wird gerade bei den Warndiensten aktualisiert …</div>`;
+  else if (S.data) h += `<p class="muted">Abgerufen ${esc(fmtDate(S.data.fetched))}${S.lbError ? ` · ${esc(S.lbError)} Angezeigt wird der letzte geladene Stand.` : ""} · <button class="btn sec" id="lbReload" style="min-height:32px;padding:0 10px">Neu laden</button></p>`;
+  if (!S.data && !S.lbLoading) h += `<div class="card err">Der Lagebericht konnte nicht geladen werden. Bitte den offiziellen Bericht direkt öffnen.</div>`;
   if (!S.regionID) h += `<div class="card warn">Diese Tour liegt außerhalb der Regionen, für die die App den Lagebericht lädt (Bayern, Österreich, Südtirol, Trentino, Schweiz). Es gibt deshalb keine roten Markierungen. Bitte den Lagebericht der Region direkt lesen, etwa über <a href="https://www.avalanches.org" target="_blank" rel="noopener">avalanches.org</a>.</div>`;
   h += `<div class="card"><label for="reg" class="muted">Region für ${esc(t.peak)} (bitte prüfen)</label>
         <select id="reg" style="display:block;width:100%;min-height:44px;font:inherit;margin-top:4px">${S.regionID ? "" : `<option value="" selected>keine Region</option>`}${groups.map(([k, o]) => `<optgroup label="${esc(k)}">${o.map(o => `<option value="${esc(o[0])}"${o[0] === S.regionID ? " selected" : ""}>${esc(o[1])} (${esc(o[0])})</option>`).join("")}</optgroup>`).join("")}</select>
@@ -217,6 +249,7 @@ function renderLB() {
   $("#lb").innerHTML = h;
   $("#reg").onchange = e => { S.regionID = e.target.value || null; S.regionKey = L.regionKey(S.regionID); store.set("region." + t.id, S.regionID); compute(); };
   $("#toMap").onclick = () => show("map");
+  if ($("#lbReload")) $("#lbReload").onclick = () => refreshLB(true);
   $("#speak").onclick = speak;
 }
 
@@ -267,7 +300,12 @@ function renderSources() {
     ["Hangneigung über 30° (nur Schweiz, Ebene ein-/ausblendbar): © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo.hangneigung-ueber_30"]
   ];
   $("#sources").innerHTML = items.map(i => `<li><a href="${i[1]}" target="_blank" rel="noopener">${esc(i[0])}</a></li>`).join("");
-  $("#stand").textContent = S.data ? "Lagebericht zuletzt abgerufen: " + fmtDate(S.data.fetched) : "";
+  renderStand();
+}
+function renderStand() {
+  const el = $("#stand"); if (!el) return;
+  el.textContent = S.lbLoading ? "Lagebericht wird gerade aktualisiert …" :
+    (S.data ? "Lagebericht zuletzt abgerufen: " + fmtDate(S.data.fetched) : "") + (S.lbError ? " · " + S.lbError : "");
 }
 
 // ---------- Karte und Fly-over ----------
