@@ -66,6 +66,8 @@ p{margin:6px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0;position:relative}
 .tour{display:block;width:100%;text-align:left;font:inherit;color:inherit}
 .tour[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--act)}
+.btn.star{min-height:36px;min-width:40px;padding:0 8px;font-size:20px;line-height:1;letter-spacing:0}
+.btn.star[aria-pressed=true]{color:var(--s35);border-color:var(--s35)}
 .tour b{font:700 20px/1.15 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
 .routes{margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .rbtn{display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:var(--r);padding:10px;font:inherit;color:var(--ink);text-align:left;min-height:46px;cursor:pointer}
@@ -145,6 +147,8 @@ ul{padding-left:20px}li{margin:4px 0}
 <main>
   <section class="view on" id="v-tour">
     <h2>Tour wählen</h2>
+    <div id="top"></div>
+    <h3>Neue Tour</h3>
     <div class="card">
       <label for="q"><b>Neue Tour suchen</b></label>
       <div style="display:flex;gap:8px;margin-top:6px">
@@ -196,7 +200,7 @@ ul{padding-left:20px}li{margin:4px 0}
     <ul>
       <li>Das Geländemodell hat ein Raster von etwa 13 m und stammt teils aus groben Quellen. Kurze Steilstufen werden flacher berechnet, als sie sind.</li>
       <li>„Waldgrenze“ im Lagebericht wird als feste Höhe angenommen: Bayern 1.600 m, Tirol 1.800 m, Graubünden 2.000 m.</li>
-      <li>Die Lagebericht-Region wird bei eigenen Touren automatisch aus dem höchsten Punkt bestimmt, bei den Testtouren ist sie von Hand gesetzt. Die Regionsgrenzen sind vereinfacht. Bitte beim ersten Öffnen prüfen, ob die angezeigte Region stimmt, besonders bei Touren nahe einer Grenze.</li>
+      <li>Die Lagebericht-Region wird bei eigenen Touren automatisch aus dem höchsten Punkt bestimmt, bei den Beispieltouren ist sie von Hand gesetzt. Die Regionsgrenzen sind vereinfacht. Bitte beim ersten Öffnen prüfen, ob die angezeigte Region stimmt, besonders bei Touren nahe einer Grenze.</li>
       <li>Lagebericht nur für Bayern, Österreich, Südtirol, Trentino und die Schweiz.</li>
       <li>Gesuchte Routen stammen aus OpenStreetMap oder von swisstopo, so wie sie dort eingetragen sind. Sie können unvollständig sein oder eine andere Variante zeigen als gemeint. Die App verbindet einzelne Wegstücke selbst; dabei kann eine unsinnige Linie entstehen. Bitte die Route auf der Karte prüfen.</li>
       <li>Eigene Touren werden nur auf diesem Gerät gespeichert (höchstens 15).</li>
