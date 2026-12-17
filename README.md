@@ -13,7 +13,8 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Süd
 | `regions.json` | Vereinfachte Umrisse der EAWS-Mikroregionen (`scripts/build_regions.py`) |
 | `logic.js` | Regel für kritische Stellen (Hangneigung > 30°, Exposition und Höhe eines Lawinenproblems) |
 | `routes.json` | Vorberechnete Testrouten mit Höhe, Hangneigung und Exposition alle 15 m, auch für das Gelände oberhalb |
-| `data.json` | Aktueller Lagebericht, zweimal täglich per GitHub Action (`.github/workflows/lagebericht.yml`) |
+| `bulletins.js` | Lädt den Lagebericht beim Öffnen der App direkt bei den Warndiensten (EAWS / avalanche.report, SLF); kein fester Zeitplan |
+| `data.json` | Rückfall-Stand, falls die Warndienste nicht erreichbar sind; bei Bedarf von Hand per GitHub Action (`.github/workflows/lagebericht.yml`) |
 | `scripts/` | `fetch_bulletins.py` (Lagebericht), `process.py` und `build.py` (Routen und Gelände auswerten) |
 
 ## Quellen

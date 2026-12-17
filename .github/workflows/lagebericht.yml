@@ -1,8 +1,7 @@
 name: Lagebericht abrufen
+# Kein fester Zeitplan mehr: Die App lädt den Lagebericht beim Öffnen selbst (bulletins.js).
+# data.json ist nur noch der Rückfall, falls die Warndienste nicht erreichbar sind. Bei Bedarf hier von Hand starten.
 on:
-  schedule:
-    - cron: "20 7 * * *"    # nach der Morgenausgabe (ca. 8:00 MEZ)
-    - cron: "20 16 * * *"   # nach der Abendausgabe (ca. 17:00 MEZ)
   workflow_dispatch:
 permissions:
   contents: write
