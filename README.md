@@ -15,6 +15,8 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Süd
 | `routes.json` | Vorberechnete Testrouten mit Höhe, Hangneigung und Exposition alle 15 m, auch für das Gelände oberhalb |
 | `bulletins.js` | Lädt den Lagebericht beim Öffnen der App direkt bei den Warndiensten (EAWS / avalanche.report, SLF); kein fester Zeitplan |
 | `data.json` | Rückfall-Stand, falls die Warndienste nicht erreichbar sind; bei Bedarf von Hand per GitHub Action (`.github/workflows/lagebericht.yml`) |
+| `manifest.webmanifest`, `sw.js`, Icons | Installierbare App (PWA): Offline-Speicher für App, Lagebericht und angesehene Kartenkacheln |
+| `vendor/` | MapLibre GL 4.7.1 (BSD-3), lokal, damit die Karte auch offline startet |
 | `scripts/` | `fetch_bulletins.py` (Lagebericht), `process.py` und `build.py` (Routen und Gelände auswerten) |
 
 ## Quellen
