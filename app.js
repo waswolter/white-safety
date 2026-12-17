@@ -18,12 +18,22 @@ function saveMine(list) {
   catch (e) { return false; }
 }
 const allTours = () => mine().concat(S.routes ? S.routes.tours : []);
+// Top-Touren: bis zu drei Lieblingstouren, nur auf diesem Gerät gespeichert (IDs, Reihenfolge = Hinzufügen)
+const TOP_MAX = 3;
+const topIds = () => store.get("top", []).filter(id => allTours().some(t => t.id === id));
+function toggleTop(id) {
+  const ids = topIds();
+  if (ids.includes(id)) store.set("top", ids.filter(x => x !== id));
+  else if (ids.length >= TOP_MAX) { status(`In den Top-Touren ist nur Platz für ${TOP_MAX} Touren. Nimm zuerst eine heraus (★ antippen).`, "warn"); return; }
+  else { store.set("top", ids.concat(id)); status(""); }
+  renderTours();
+}
 
 // ---------- Navigation ----------
 function show(v) {
   // Ohne gewählte Tour gibt es keinen Lagebericht, Fly-over und keine Stellen: zur Tourauswahl
   if (!S.tour && ["lb", "map", "list"].includes(v)) {
-    if (S.routes) status("Bitte zuerst eine Tour wählen: eine Testtour antippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
+    if (S.routes) status("Bitte zuerst eine Tour wählen: eine Top- oder Beispieltour antippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
     v = "tour";
   }
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
@@ -78,11 +88,12 @@ Promise.all([
   refreshLB();
 }).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
 
-function tourCard(t) {
+function tourCard(t, isTop) {
   return `
     <div class="card tour" data-t="${esc(t.id)}">
       <div style="display:flex;gap:8px;align-items:start"><div style="flex:1"><b>${esc(t.peak)}</b><div class="muted">${esc(t.region || "keine Lagebericht-Region")} · Quelle: ${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</div></div>
-      ${t.user ? `<button class="btn sec del" data-t="${esc(t.id)}" style="min-height:36px;padding:0 10px" aria-label="Tour ${esc(t.peak)} löschen">✕</button>` : ""}</div>
+      <button class="btn sec star" data-t="${esc(t.id)}" aria-pressed="${!!isTop}" aria-label="${isTop ? `${esc(t.peak)} aus den Top-Touren nehmen` : `${esc(t.peak)} zu den Top-Touren`}">${isTop ? "★" : "☆"}</button>
+      ${t.user && !isTop ? `<button class="btn sec del" data-t="${esc(t.id)}" style="min-height:36px;padding:0 10px" aria-label="Tour ${esc(t.peak)} löschen">✕</button>` : ""}</div>
       <div class="routes">${t.routes.map((r, i) => {
         const p = r.pts, up = r.kind === "up";
         return `<button class="rbtn" data-t="${esc(t.id)}" data-r="${i}">
@@ -93,9 +104,15 @@ function tourCard(t) {
     </div>`;
 }
 function renderTours() {
-  const my = mine();
-  $("#tours").innerHTML = (my.length ? `<h3>Meine Touren</h3>${my.map(tourCard).join("")}` : "") +
-    `<h3>Testtouren</h3>${S.routes.tours.map(tourCard).join("")}`;
+  const top = topIds(), notTop = t => !top.includes(t.id);
+  const my = mine().filter(notTop), ex = S.routes.tours.filter(notTop);
+  const tops = top.map(id => allTours().find(t => t.id === id));
+  $("#top").innerHTML = `<h3>Top-Touren <span class="muted" style="letter-spacing:0">${tops.length}/${TOP_MAX}</span></h3>` +
+    (tops.length ? tops.map(t => tourCard(t, true)).join("") : "") +
+    (tops.length < TOP_MAX ? `<p class="muted">${tops.length ? "Noch" : "Hier liegen deine bis zu drei Lieblingstouren. Noch"} ${TOP_MAX - tops.length === 1 ? "ein Platz" : (TOP_MAX - tops.length) + " Plätze"} frei: bei einer Tour unten ☆ antippen. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>` : "");
+  $("#tours").innerHTML = (my.length ? `<h3>Meine Touren</h3>${my.map(t => tourCard(t)).join("")}` : "") +
+    (ex.length ? `<h3>Beispieltouren</h3>${ex.map(t => tourCard(t)).join("")}` : "");
+  document.querySelectorAll(".star").forEach(b => b.onclick = () => toggleTop(b.dataset.t));
   document.querySelectorAll(".rbtn").forEach(b => b.onclick = () => { selectTour(b.dataset.t, +b.dataset.r); show("lb"); });
   document.querySelectorAll(".del").forEach(b => b.onclick = () => {
     const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
@@ -104,6 +121,7 @@ function renderTours() {
     if (S.tour && S.tour.id === t.id) clearTour();
     renderTours();
   });
+  if (S.tour) markSelected();
 }
 
 // ---------- Neue Tour: Suche und GPX ----------
@@ -112,8 +130,11 @@ let busy = false;
 function status(msg, cls) { const el = $("#nstat"); el.hidden = !msg; el.className = "card " + (cls || ""); el.innerHTML = msg || ""; }
 function setBusy(b) { busy = b; $("#qgo").disabled = b; $("#gpxbtn").disabled = b; }
 async function addTour(t) {
-  const list = [t].concat(mine().filter(x => x.id !== t.id)).slice(0, 15);
-  if (!saveMine(list) && !saveMine(list.slice(0, 5))) status("Die Tour konnte auf diesem Gerät nicht gespeichert werden (Speicher voll). Sie bleibt bis zum Schließen der App verfügbar.", "warn");
+  // Höchstens 15 eigene Touren; Top-Touren werden dabei nie verdrängt
+  const top = store.get("top", []), rest = mine().filter(x => x.id !== t.id);
+  const keep = rest.filter(x => top.includes(x.id)), other = rest.filter(x => !top.includes(x.id));
+  const list = [t].concat(other.slice(0, Math.max(0, 14 - keep.length)), keep);
+  if (!saveMine(list) && !saveMine([t].concat(keep, other).slice(0, Math.max(5, keep.length + 1)))) status("Die Tour konnte auf diesem Gerät nicht gespeichert werden (Speicher voll). Sie bleibt bis zum Schließen der App verfügbar.", "warn");
   else status("");
   if (!mine().some(x => x.id === t.id)) S.routes.tours.unshift(t);
   $("#results").innerHTML = ""; renderTours();
@@ -172,11 +193,16 @@ function selectTour(id, ri) {
   store.set("tour", id); store.set("route", t.routes.indexOf(S.route));
   S.regionID = store.get("region." + id, t.regionID);
   S.regionKey = L.regionKey(S.regionID) || t.region;
-  document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === t.routes.indexOf(S.route)));
-  document.querySelectorAll(".tour").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id));
+  markSelected();
   $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt"); $("#hdr").classList.remove("none");
   if ($("#nstat").textContent.startsWith("Bitte zuerst")) status("");
   compute();
+}
+
+function markSelected() {
+  const id = S.tour && S.tour.id, ri = S.tour ? S.tour.routes.indexOf(S.route) : -1;
+  document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === ri));
+  document.querySelectorAll(".tour").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id));
 }
 
 function clearTour() {
