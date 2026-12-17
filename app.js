@@ -209,7 +209,12 @@ function clearTour() {
   S.tour = S.route = S.res = null; store.set("tour", null); pause();
   $("#hdr").textContent = "keine"; $("#hdr").classList.add("none");
 }
-$("#hdrBtn").onclick = () => show("tour");
+// Auch wenn die Tourauswahl schon offen ist, sichtbar reagieren: nach oben scrollen und, ohne Tour, kurz erklären
+$("#hdrBtn").onclick = () => {
+  show("tour");
+  $("#v-tour").scrollTo({ top: 0, behavior: "smooth" });
+  if (!S.tour && S.routes) status("Noch keine Tour gewählt: bei einer Top- oder Beispieltour auf Aufstieg oder Abfahrt tippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
+};
 
 function compute() {
   const t = S.tour;
