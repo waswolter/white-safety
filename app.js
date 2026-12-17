@@ -194,7 +194,6 @@ function selectTour(id, ri) {
   S.regionID = store.get("region." + id, t.regionID);
   S.regionKey = L.regionKey(S.regionID) || t.region;
   markSelected();
-  $("#hdr").textContent = t.peak + " · " + (S.route.kind === "up" ? "Aufstieg" : "Abfahrt"); $("#hdr").classList.remove("none");
   if ($("#nstat").textContent.startsWith("Bitte zuerst")) status("");
   compute();
 }
@@ -207,14 +206,39 @@ function markSelected() {
 
 function clearTour() {
   S.tour = S.route = S.res = null; store.set("tour", null); pause();
-  $("#hdr").textContent = "keine"; $("#hdr").classList.add("none");
 }
-// Auch wenn die Tourauswahl schon offen ist, sichtbar reagieren: nach oben scrollen und, ohne Tour, kurz erklären
-$("#hdrBtn").onclick = () => {
-  show("tour");
-  $("#v-tour").scrollTo({ top: 0, behavior: "smooth" });
-  if (!S.tour && S.routes) status("Noch keine Tour gewählt: bei einer Top- oder Beispieltour auf Aufstieg oder Abfahrt tippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
+// ---------- SOS ----------
+// Knopf oben rechts: öffnet eine Bestätigung mit der passenden Notrufnummer.
+// Land zuerst aus dem GPS-Standort (offline über regions.json), solange der noch fehlt aus der gewählten Tour, sonst 112.
+const PHONE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>`;
+let sosRun = 0;
+function sosRender(em, src, pos) {
+  $("#sosWho").innerHTML = em.land ? `<b>${esc(em.name)}</b> · ${esc(em.land)}<br><span class="muted">${esc(src)}</span>` : `<b>${esc(em.name)}</b><br><span class="muted">${esc(src)}</span>`;
+  const call = $("#sosCall"); call.href = "tel:" + em.nr; call.innerHTML = `${PHONE}${esc(em.nr)} anrufen`;
+  const alt = $("#sosAlt"); alt.hidden = em.nr === "112"; alt.href = "tel:112"; alt.innerHTML = `${PHONE}Stattdessen 112`;
+  $("#sosHint").textContent = em.nr === "112"
+    ? "112 geht in ganz Europa, auch ohne Empfang im eigenen Netz. Kein Netz: Standort wechseln und erneut wählen."
+    : `${em.nr} braucht Empfang im eigenen Netz. Klappt der Anruf nicht, 112 wählen: geht über jedes verfügbare Netz.`;
+  if (pos) $("#sosPos").innerHTML = `Dein Standort zum Durchgeben:<br><b style="color:var(--ink);font-size:17px">${pos.lat.toFixed(5)} N, ${pos.lon.toFixed(5)} O</b>${pos.acc ? ` (± ${Math.round(pos.acc)} m)` : ""}`;
+}
+$("#sosBtn").onclick = () => {
+  const run = ++sosRun;
+  const tourEm = L.emergency(S.tour ? S.regionID : null);
+  sosRender(tourEm, S.tour ? `nach der gewählten Tour (${S.tour.peak}), Standort wird bestimmt …` : "keine Tour gewählt, Standort wird bestimmt …");
+  $("#sosPos").textContent = "";
+  $("#sos").classList.add("on");
+  const fallback = (msg, pos) => { if (run === sosRun) sosRender(tourEm, (S.tour ? `nach der gewählten Tour (${S.tour.peak})` : "keine Tour gewählt") + ", " + msg, pos); };
+  if (!navigator.geolocation) return fallback("Standort nicht verfügbar");
+  navigator.geolocation.getCurrentPosition(async p => {
+    const pos = { lon: p.coords.longitude, lat: p.coords.latitude, acc: p.coords.accuracy };
+    const id = await T.regionAt(pos.lon, pos.lat).catch(() => undefined);
+    if (run !== sosRun) return;
+    if (id === undefined) return fallback("Land zum Standort nicht bestimmbar", pos);
+    sosRender(L.emergency(id), id ? "nach deinem Standort" : "Standort außerhalb von DE, AT, CH, Südtirol und Trentino", pos);
+  }, () => fallback("Standort nicht verfügbar"), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 };
+$("#sosNo").onclick = () => { sosRun++; $("#sos").classList.remove("on"); };
+$("#sos").onclick = e => { if (e.target.id === "sos") $("#sosNo").onclick(); };
 
 function compute() {
   const t = S.tour;

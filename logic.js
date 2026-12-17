@@ -110,6 +110,17 @@
     };
   }
 
-  const api = { regionKey, PREFIX, SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
+  // Notrufnummer für den SOS-Knopf aus der ID der Mikroregion (Stand Dezember 2026).
+  // 140 und 1414 gehen nur mit Empfang im eigenen (bzw. Roaming-)Netz; 112 geht über jedes verfügbare Netz.
+  function emergency(id) {
+    if (id && id.startsWith("AT-08")) return { nr: "144", name: "Rettung Vorarlberg", land: "Österreich (Vorarlberg)" };
+    if (id && id.startsWith("AT-")) return { nr: "140", name: "Alpinnotruf Bergrettung", land: "Österreich" };
+    if (id && id.startsWith("CH-")) return { nr: "1414", name: "Rega", land: "Schweiz" };
+    if (id && id.startsWith("DE-")) return { nr: "112", name: "Notruf Bergwacht", land: "Deutschland" };
+    if (id && id.startsWith("IT-")) return { nr: "112", name: "Notruf Bergrettung", land: "Italien" };
+    return { nr: "112", name: "Europäischer Notruf", land: null };
+  }
+
+  const api = { emergency, regionKey, PREFIX, SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
   if (typeof module !== "undefined") module.exports = api; else root.WSLogic = api;
 })(this);

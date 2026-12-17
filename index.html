@@ -42,11 +42,18 @@ header h1{font-size:21px;margin:0;font-weight:700;letter-spacing:.1em;white-spac
 header h1 small{display:block;font:500 11px/1.3 "Barlow",system-ui,sans-serif;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-top:3px}
 .logo{width:30px;height:30px;flex:none}
 @media(max-width:420px){header h1 small{display:none}header{padding-bottom:11px}}
-header .sub{margin-left:auto;max-width:54%;border:0;background:none;padding:2px 0 2px 8px;text-align:right;color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-end;min-height:44px;justify-content:center}
-header .sub .k{font:700 11px/1.2 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-header .sub .k::after{content:" ›"}
-#hdr{font-size:13.5px;line-height:1.25;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
-#hdr.none{font-weight:400;font-style:italic;color:var(--muted)}
+header .sos{margin-left:auto;flex:none;display:flex;align-items:center;gap:7px;min-height:52px;min-width:104px;padding:0 16px;border:2px solid #fff;border-radius:999px;
+  background:#d0021b;color:#fff;font:700 24px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;box-shadow:0 0 0 1.5px #d0021b,0 2px 6px rgba(0,0,0,.25)}
+header .sos svg{width:24px;height:24px;fill:#fff;flex:none}
+header .sos:active{background:#a30015}
+#sos .card::before{background:#d0021b}
+#sos h2{color:#d0021b}
+.call{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;margin:6px 0;border-radius:var(--r);background:#d0021b;color:#fff;text-decoration:none;font:700 24px/1.1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.04em}
+.call svg{width:26px;height:26px;fill:#fff;flex:none}
+.call:active{background:#a30015}
+.call.alt{min-height:50px;font-size:19px;background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.call.alt svg{fill:var(--ink);width:20px;height:20px}
+#sosPos{font-size:14px}
 main{flex:1;position:relative;overflow:hidden;margin-top:4.5px}
 main::before{content:"";position:absolute;inset:0;background:url(contours.svg) 0 0/520px;opacity:.16;pointer-events:none}
 .view{position:absolute;inset:0;overflow-y:auto;padding:18px 16px 28px;display:none}
@@ -141,7 +148,7 @@ ul{padding-left:20px}li{margin:4px 0}
 </style>
 </head>
 <body>
-<header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><button class="sub" id="hdrBtn" aria-label="Gewählte Tour, zur Tourauswahl"><span class="k">Gewählte Tour</span><span id="hdr" class="none">keine</span></button></header>
+<header><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27 13 9l5 8 3-4 8 14Z" fill="#2a2823"/><path d="M13 9l-2.6 4.6 1.6-.8 1.4 1.2 1.6-1.4Z" fill="#fbf9f3"/><path d="M3 29.5h6.5" stroke="#f4d81c" stroke-width="2.5"/><path d="M9.5 29.5H16" stroke="#f39200" stroke-width="2.5"/><path d="M16 29.5h6.5" stroke="#e2231a" stroke-width="2.5"/><path d="M22.5 29.5H29" stroke="#8e3a8c" stroke-width="2.5"/></svg><h1>White Safety<small>Lawinenlage im Gelände</small></h1><button class="sos" id="sosBtn" aria-label="SOS, Notruf wählen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>SOS</button></header>
 <div id="offline" class="card warn" hidden style="margin:10px 12px 0;flex:none;padding:8px 12px;font-size:14px"></div>
 
 <main>
@@ -224,6 +231,17 @@ ul{padding-left:20px}li{margin:4px 0}
     <h2 id="dlgT">Bevor du startest</h2>
     <p id="disc2"></p>
     <p><button class="btn" id="ok">Verstanden</button></p>
+  </div>
+</div>
+<div class="dlg" id="sos" role="dialog" aria-modal="true" aria-labelledby="sosT">
+  <div class="card">
+    <h2 id="sosT">Notruf</h2>
+    <p id="sosWho" style="margin:0 0 4px"></p>
+    <a class="call" id="sosCall" href="tel:112"></a>
+    <a class="call alt" id="sosAlt" href="tel:112"></a>
+    <p class="muted" id="sosHint" style="margin:6px 0"></p>
+    <p id="sosPos" class="muted"></p>
+    <p style="margin-bottom:0"><button class="btn sec" id="sosNo" style="width:100%">Abbrechen</button></p>
   </div>
 </div>
 <script src="vendor/maplibre-gl.js"></script>
