@@ -1,14 +1,14 @@
 // Service Worker: macht die App installierbar und offline nutzbar.
 // App-Dateien: zuerst aus dem Netz (höchstens 5 s warten), sonst aus dem Speicher.
 // Karten- und Geländekacheln: einmal angesehen, bleiben sie offline verfügbar (begrenzte Anzahl).
-const C = "ws-v9", TILES = "ws-tiles-v1", MAX_TILES = 2500;
-const FILES = ["./", "index.html", "contours.svg", "app.js", "logic.js", "tour.js", "regions.json", "routes.json", "data.json",
+const C = "ws-v10", TILES = "ws-tiles-v1", KEEP = [C, TILES, "ws-lb"], MAX_TILES = 2500;
+const FILES = ["./", "index.html", "contours.svg", "app.js", "logic.js", "bulletins.js", "tour.js", "regions.json", "routes.json", "data.json",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css"];
 const TILE_URL = /^https:\/\/([abc]\.tile\.opentopomap\.org|s3\.amazonaws\.com\/elevation-tiles-prod|wmts\.geo\.admin\.ch|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== TILES).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  caches.keys().then(ks => Promise.all(ks.filter(k => !KEEP.includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
 // Abfrageteil (?t=...) weglassen, damit z.B. data.json nur einmal gespeichert wird
 const key = u => { const x = new URL(u); x.search = ""; return x.href; };
