@@ -365,19 +365,34 @@ function renderStand() {
 
 // ---------- Karte und Fly-over ----------
 let mapReady = false; const mapQ = [];
+// Ohne Grafikbeschleunigung (z. B. Firefox als Flatpak unter Linux, manche Remote-Desktops) rechnet der Prozessor
+// jedes Kartenbild selbst. Dann sparsamer zeichnen: einfache Pixeldichte, keine zusätzliche Geländeschattierung
+// (die Wanderkarte ist schon schattiert), keine Überblendung neuer Kacheln, Fly-over mit höchstens 20 Bildern/s.
+const SOFT_GL = (() => {
+  try {
+    const c = document.createElement("canvas");
+    const ctx = o => c.getContext("webgl2", o) || c.getContext("webgl", o);
+    const gl = ctx({ failIfMajorPerformanceCaveat: true });
+    if (!gl) return !!document.createElement("canvas").getContext("webgl");
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return /llvmpipe|softpipe|swiftshader|software|basic render/i.test(String(r));
+  } catch (e) { return false; }
+})();
 function whenMap(fn) { if (mapReady) fn(); else mapQ.push(fn); }
 function ensureMap() {
   if (S.map) { setTimeout(() => S.map.resize(), 0); return; }
   if (!window.maplibregl) { $("#map").innerHTML = `<div class="card err" style="margin:16px">Die Kartenbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.</div>`; return; }
   const dem = { type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"], encoding: "terrarium", tileSize: 256, maxzoom: 14, attribution: "Gelände: Mapzen/AWS Terrain Tiles" };
   const map = S.map = new maplibregl.Map({
-    container: "map", maxPitch: 80, pitch: 55, zoom: 12, center: [11, 47.5], attributionControl: false,
+    container: "map", maxPitch: 80, ...(SOFT_GL ? { pixelRatio: 1, fadeDuration: 0 } : {}), pitch: 55, zoom: 12, center: [11, 47.5], attributionControl: false,
     style: { version: 8, sources: {
         topo: { type: "raster", tiles: ["a", "b", "c"].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), tileSize: 256, maxzoom: 17, attribution: "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap-Mitwirkende" },
         ch30: { type: "raster", tiles: ["https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png"], tileSize: 256, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: "Hangneigung © swisstopo" },
         dem, hs: Object.assign({}, dem) },
       layers: [{ id: "topo", type: "raster", source: "topo", paint: { "raster-saturation": -0.25, "raster-contrast": 0.04 } },
-               { id: "hs", type: "hillshade", source: "hs", paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#4a3a28", "hillshade-highlight-color": "#fffaf0" } },
+               { id: "hs", type: "hillshade", source: "hs", layout: { visibility: SOFT_GL ? "none" : "visible" }, paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": "#4a3a28", "hillshade-highlight-color": "#fffaf0" } },
                { id: "ch30", type: "raster", source: "ch30", paint: { "raster-opacity": 0.45 }, layout: { visibility: "none" } }],
       terrain: { source: "dem", exaggeration: 1.2 } }
   });
@@ -614,8 +629,9 @@ function updRead() {
 }
 function tick(ts) {
   if (!FO.playing) return;
+  if (SOFT_GL && FO.last && ts - FO.last < 50) { requestAnimationFrame(tick); return; }
   const dt = Math.min(0.25, (ts - (FO.last || ts)) / 1000); FO.last = ts;
-  if (FO.hold > 0) { FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 9 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
+  if (FO.hold > 0) { if (FO.hold > 1e8) { requestAnimationFrame(tick); return; } FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 9 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
   const next = FO.s + dt * BASE * FO.speed;
   const s = S.res.spots.find(s => !FO.shown.has(s.nr) && s.from - 120 <= next && s.from - 120 > FO.s - 1);
   if (s) { FO.s = Math.max(FO.s, s.from - 120); FO.shown.add(s.nr); showStop(s, true); FO.hold = 9; camera(dt); if (FO.follow && !FO.touch) settleAbove(at(FO.s)); }
