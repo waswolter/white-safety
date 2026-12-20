@@ -218,12 +218,77 @@ way["highway"~"^(${ROADS})$"](${b});out geom;`, 60000);
     return land;
   }
 
+  // ---------- Hangneigungsklassen von swisstopo (SLF-Klassen ab 30°, 10-m-Modell) ----------
+  // Das Mapzen-Gelände glättet steile Stufen weg (Piz Cotschen: 21–27° statt 31–39°). swisstopo liefert
+  // Klassen 30/35/40/45/50° aus swissALTI3D, DGM10 (AT), DGM1 (BY), TINITALY, RGE ALTI. Sie heben den
+  // Mapzen-Wert an, wenn er unter der Klasse liegt; senken ihn aber nie (leere Pixel = keine Angabe).
+  const SC_COL = [[242, 229, 10, 32.5], [244, 111, 36, 37.5], [222, 5, 91, 42.5], [200, 137, 187, 47.5], [75, 75, 75, 52.5]];
+  async function loadSlopeClasses(bbox) {
+    const pad = 0.005; let Z = 15, x0, x1, y0, y1;
+    for (; Z >= 13; Z--) {
+      x0 = Math.floor(lon2x(bbox[0] - pad, Z) / 256); x1 = Math.floor(lon2x(bbox[2] + pad, Z) / 256);
+      y0 = Math.floor(lat2y(bbox[3] + pad, Z) / 256); y1 = Math.floor(lat2y(bbox[1] - pad, Z) / 256);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 120) break;
+    }
+    const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256, v = new Float32Array(W * H), jobs = [];
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) jobs.push([tx, ty]);
+    let k = 0, ok = 0;
+    async function worker() {
+      while (k < jobs.length) {
+        const [tx, ty] = jobs[k++];
+        try {
+          const r = await timeoutFetch(`https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/${Z}/${tx}/${ty}.png`, {}, 20000);
+          if (!r.ok) continue;
+          const bmp = await createImageBitmap(await r.blob());
+          const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+          const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+          const px = g.getImageData(0, 0, 256, 256).data, ox = (tx - x0) * 256, oy = (ty - y0) * 256;
+          for (let i = 0; i < 65536; i++) {
+            if (px[i * 4 + 3] < 128) continue;
+            let best = 0, bd = 3600; // Farbabstand² unter 60
+            for (const [cr, cg, cb, val] of SC_COL) { const d = (px[i * 4] - cr) ** 2 + (px[i * 4 + 1] - cg) ** 2 + (px[i * 4 + 2] - cb) ** 2; if (d < bd) { bd = d; best = val; } }
+            if (best) v[(oy + (i >> 8)) * W + ox + (i & 255)] = best;
+          }
+          ok++;
+        } catch (e) { /* Kachel fehlt: keine Angabe */ }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    if (!ok) throw new Error("keine Hangneigungskacheln");
+    const cv = corridor(v, W, H);
+    return { at(lon, lat) { const x = Math.floor(lon2x(lon, Z) - x0 * 256), y = Math.floor(lat2y(lat, Z) - y0 * 256); return x >= 0 && y >= 0 && x < W && y < H ? cv[y * W + x] : 0; } };
+  }
+  // Je Pixel die höchste Klasse, die mindestens 25 % der Pixel im 7×7-Fenster (ca. 20 m) erreichen: Die Routenlinie ist
+  // generalisiert, die echte Spur liegt bis etwa 10 m daneben; einzelne steile Pixel zählen nicht. Wie corridor() in slopeclass.py.
+  function corridor(v, W, H, r, frac) {
+    r = r || 3; frac = frac || 0.25;
+    const out = new Float32Array(W * H), n = (2 * r + 1) ** 2, W1 = W + 1, ii = new Int32Array(W1 * (H + 1));
+    for (const c of [...new Set(SC_COL.map(x => x[3]))].sort((a, b) => a - b)) {
+      for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += v[y * W + x] >= c ? 1 : 0; ii[(y + 1) * W1 + x + 1] = ii[y * W1 + x + 1] + row; } }
+      for (let y = 0; y < H; y++) {
+        const ya = Math.max(0, y - r), yb = Math.min(H, y + r + 1);
+        for (let x = 0; x < W; x++) {
+          const xa = Math.max(0, x - r), xb = Math.min(W, x + r + 1);
+          const cnt = ii[yb * W1 + xb] - ii[ya * W1 + xb] - ii[yb * W1 + xa] + ii[ya * W1 + xa];
+          if (cnt >= frac * n) out[y * W + x] = c;
+        }
+      }
+    }
+    return out;
+  }
+  // Hangneigung an der Spur: Mapzen, angehoben auf die swisstopo-Klasse im Korridor (Klassenmitte), wenn die höher ist.
+  // Nur für die Spur selbst; die Suche über der Spur bleibt beim Mapzen-Gelände (mit den Klassen wäre fast jede Hochtour über 30°).
+  function slopeAt(dem, lon, lat) {
+    const s = dem.slope(lon, lat), c = dem.sc ? dem.sc.at(lon, lat) : 0;
+    return c && s < c - 2.5 ? c : s;
+  }
+
   // Steilstes offenes Gelände direkt oberhalb: dem Gefälle bergauf folgen.
   // Waldzellen zählen nicht, der Weg durch den Wald wird aber weiterverfolgt (bis 300 m),
   // damit ein offener Hang über dem Wald sichtbar bleibt. Im Freien höchstens 150 m.
   function above(dem, lon, lat, land, onRoad) {
     const startOpen = !onRoad && !(land && land.forest(lon, lat));
-    let best = [startOpen ? dem.slope(lon, lat) : 0, dem.aspect(lon, lat), dem.ele(lon, lat), 0];
+    let best = [startOpen ? slopeAt(dem, lon, lat) : 0, dem.aspect(lon, lat), dem.ele(lon, lat), 0];
     const mlat = 111320, mlon = 111320 * Math.cos(lat * rad); let d = 0, open = 0, x = lon, y = lat;
     while (open < 150 && d < 300) {
       const [gx, gs] = dem.grad(x, y), gy = -gs, n = Math.hypot(gx, gy);
@@ -244,7 +309,7 @@ way["highway"~"^(${ROADS})$"](${b});out geom;`, 60000);
     return pts.map((q, i) => {
       const forest = land ? +land.forest(q[0], q[1]) : 0, road = land ? +land.road(q[0], q[1]) : 0;
       // Auf einem Weg: Steigung des Wegs über ±30 m statt der Flanke, die er quert
-      let slope = dem.slope(q[0], q[1]);
+      let slope = slopeAt(dem, q[0], q[1]);
       if (road) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); slope = dist[b] > dist[a] ? Math.atan(Math.abs(ele[b] - ele[a]) / (dist[b] - dist[a])) / rad : 0; }
       const [sa, aa, ea, da] = above(dem, q[0], q[1], land, road);
       return [r6(q[0]), r6(q[1]), Math.round(ele[i]), Math.round(dist[i]), r1(slope), Math.round(dem.aspect(q[0], q[1])), r1(sa), Math.round(aa), Math.round(ea), Math.round(da), forest, road];
@@ -377,6 +442,8 @@ way["highway"~"^(${ROADS})$"](${b});out geom;`, 60000);
   async function terrain(bbox, progress) {
     progress && progress("Geländedaten laden …");
     const dem = await loadDEM(bbox, (i, n) => progress && progress(`Geländedaten laden … ${i}/${n}`));
+    progress && progress("Hangneigung (swisstopo) laden …");
+    try { dem.sc = await loadSlopeClasses(bbox); } catch (e) { console.warn("Hangneigungsklassen nicht geladen:", e.message); }
     progress && progress("Wald und Forstwege laden …");
     let land = null;
     try { land = await loadLand(bbox, dem); } catch (e) { console.warn("Wald und Wege nicht geladen:", e.message); }
@@ -538,5 +605,5 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`, 55000);
     return finish({ peak: c.peakName || c.label, source: lic[0], sourceUrl: lic[1] || c.sac, license: lic[2], land: !!land, routes }, progress);
   }
 
-  root.WSTour = { loadLand, Land, rings, terrain, searchPlaces, searchSwiss, routesNear, fromCandidate, fromGPX, parseGPX, regionAt, loadRegions, loadDEM, analyse, routesTo, resample, hav, decodePNG, UA_NOTE };
+  root.WSTour = { loadSlopeClasses, corridor, slopeAt, loadLand, Land, rings, terrain, searchPlaces, searchSwiss, routesNear, fromCandidate, fromGPX, parseGPX, regionAt, loadRegions, loadDEM, analyse, routesTo, resample, hav, decodePNG, UA_NOTE };
 })(window);

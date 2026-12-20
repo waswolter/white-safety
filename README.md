@@ -19,6 +19,10 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Süd
 | `vendor/` | MapLibre GL 4.7.1 (BSD-3), lokal, damit die Karte auch offline startet |
 | `scripts/` | `fetch_bulletins.py` (Lagebericht), `process.py` und `build.py` (Routen und Gelände auswerten), `land.py` und `update_land.py` (Wald und Wege aus OpenStreetMap) |
 
+## Hangneigung an der Spur
+
+Das Mapzen-Gelände glättet steile Stufen weg (Piz Cotschen, 2620–2870 m: 21–27° statt 30–45°). Deshalb liest die App entlang der Spur zusätzlich die Hangneigungsklassen von swisstopo (30/35/40/45/50°, 10-m-Modelle, deckt auch Bayern, Österreich und Norditalien ab). Weil die Routenlinien generalisiert sind, zählt die höchste Klasse, die mindestens ein Viertel der Fläche im Umkreis von etwa 10 m erreicht. Die Klasse hebt den Mapzen-Wert nur an, senkt ihn nie. Die Suche nach steilen Hängen über der Spur bleibt beim Mapzen-Gelände.
+
 ## Wald und Forstwege
 
 Das Geländemodell (ca. 13 m Raster) sieht keinen Forstweg. Ohne Korrektur wäre die „Hangneigung an der Spur“ dort die Neigung der Flanke, die der Weg quert (am Schafreuter über 40° auf einem flachen Forstweg). Deshalb lädt die App Wald (`landuse=forest`, `natural=wood`) und befahrbare Wege aus OpenStreetMap:
@@ -35,3 +39,4 @@ Das Geländemodell (ca. 13 m Raster) sieht keinen Forstweg. Ohne Korrektur wäre
 - Routen, Ortssuche, Wald und Wege: © OpenStreetMap-Mitwirkende (ODbL)
 - Routen Schweiz: Skitourenrouten © swisstopo
 - Karte: OpenTopoMap (CC-BY-SA), Gelände: Mapzen Terrain Tiles (AWS Open Data)
+- Hangneigungsklassen ab 30°: © swisstopo (aus swissALTI3D, DGM10 Österreich, DGM1 Bayern, TINITALY, RGE ALTI)
