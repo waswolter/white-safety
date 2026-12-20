@@ -371,7 +371,7 @@ function renderSources() {
     ["Routen Schweiz: Skitourenrouten © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren"],
     ["Karte: © OpenTopoMap (CC-BY-SA), © OpenStreetMap-Mitwirkende", "https://opentopomap.org/about"],
     ["Gelände: Mapzen Terrain Tiles über AWS Open Data", "https://registry.opendata.aws/terrain-tiles/"],
-    ["Hangneigung über 30° (nur Schweiz, Ebene ein-/ausblendbar): © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo.hangneigung-ueber_30"]
+    ["Hangneigung über 30° (Auswertung an der Spur; Kartenebene nur in der Schweiz): © swisstopo", "https://map.geo.admin.ch/?layers=ch.swisstopo.hangneigung-ueber_30"]
   ];
   $("#sources").innerHTML = items.map(i => `<li><a href="${i[1]}" target="_blank" rel="noopener">${esc(i[0])}</a></li>`).join("");
   renderStand();

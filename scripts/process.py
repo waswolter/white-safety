@@ -89,12 +89,17 @@ def resample(path,step=15):
         carry=d-(t-step)
     if out[-1]!=path[-1]: out.append(path[-1])
     return out
+def slope_at(dem,lon,lat):
+    """Hangneigung an der Spur: Mapzen, angehoben auf die swisstopo-Klasse im Korridor (Klassenmitte), wenn die höher ist.
+    Nur für die Spur selbst; die Suche über der Spur bleibt beim Mapzen-Gelände (siehe slopeAt in tour.js)."""
+    s=float(dem.samp(dem.slope,lon,lat)); sc=getattr(dem,"sc",None); c=sc.at(lon,lat) if sc else 0
+    return c if c and s<c-2.5 else s
 def above(dem,lon,lat,land=None,on_road=False):
     """Steilstes offenes Gelände direkt oberhalb: dem Gefälle bergauf folgen.
     Waldzellen zählen nicht, der Weg durch den Wald wird aber weiterverfolgt (bis 300 m),
     im Freien höchstens 150 m. Entspricht above() in tour.js."""
     start_open=not on_road and not (land and land.forest(lon,lat))
-    best=(dem.samp(dem.slope,lon,lat) if start_open else 0,dem.near(dem.aspect,lon,lat),dem.ele(lon,lat),0)
+    best=(slope_at(dem,lon,lat) if start_open else 0,dem.near(dem.aspect,lon,lat),dem.ele(lon,lat),0)
     mlat=111320; mlon=111320*math.cos(math.radians(lat)); d=0; opn=0; x,y=lon,lat
     while opn<150 and d<300:
         gx=dem.samp(dem.dzdx,x,y); gy=-dem.samp(dem.dzdy,x,y)  # north positive
@@ -115,7 +120,7 @@ def analyse(path,dem,land=None):
     for i in range(1,n): dist.append(dist[-1]+hav(pts[i-1],pts[i]))
     for i,(lon,lat) in enumerate(pts):
         forest=int(bool(land and land.forest(lon,lat))); road=int(bool(land and land.road(lon,lat)))
-        s=dem.samp(dem.slope,lon,lat); a=dem.near(dem.aspect,lon,lat)
+        s=slope_at(dem,lon,lat); a=dem.near(dem.aspect,lon,lat)
         if road:
             i0,i1=max(0,i-2),min(n-1,i+2)
             s=math.degrees(math.atan(abs(ele[i1]-ele[i0])/(dist[i1]-dist[i0]))) if dist[i1]>dist[i0] else 0
