@@ -463,11 +463,27 @@ function ensureMap() {
   // Geste vorbei, wenn kein Finger mehr auf der Karte ist und der Schwung ausgelaufen ist
   const waitEnd = () => { if (FO.down) return; if (map.isMoving()) setTimeout(waitEnd, 100); else endTouch(); };
   const up = e => { if (!e.touches || e.touches.length === 0) { FO.down = false; setTimeout(waitEnd, 50); } };
-  cont.addEventListener("touchend", up); cont.addEventListener("touchcancel", up); window.addEventListener("mouseup", up);
+  // Ende der Geste am ganzen Fenster abhören: Verschwindet das berührte Element (z. B. ein Marker) während der Geste,
+  // kommt "touchend" sonst nie bei der Karte an, die Geste gälte als nicht beendet und die Kamera stünde still.
+  addEventListener("touchend", up, true); addEventListener("touchcancel", up, true); addEventListener("mouseup", up, true);
+  addEventListener("blur", () => { if (FO.touch) { FO.down = false; waitEnd(); } });
+  // Wird das berührte Element während der Geste entfernt (z. B. Marker neu gezeichnet), kommt "touchend" nirgends an.
+  // Darum: Jedes spätere Touch-Ereignis sagt, wie viele Finger wirklich liegen, und nach 4 s ohne Bewegung gilt die Geste als beendet.
+  const seen = e => { FO.lastEv = performance.now(); if (e.touches && e.touches.length === 0 && FO.down) up(e); };
+  ["touchstart", "touchmove", "mousemove", "mousedown"].forEach(t => addEventListener(t, seen, { capture: true, passive: true }));
+  FO.release = () => { FO.down = false; waitEnd(); };
+  // Zoomen (Mausrad, zwei Finger) immer um die Bildmitte statt um den Finger- oder Mauspunkt.
+  // Sonst wandert beim Zoomen die eigene Position aus dem Bild.
+  // (enable() übernimmt die Option nur, wenn der Handler vorher aus war)
+  map.scrollZoom.disable(); map.scrollZoom.enable({ around: "center" });
+  map.touchZoomRotate.disable(); map.touchZoomRotate.enable({ around: "center" });
   map.on("load", init); map.on("styledata", init);
   // MapLibre 4 hält nach easeTo/flyTo/fitBounds die Geländehöhe der Kartenmitte fest und gibt sie nicht wieder frei.
   // Dann stimmt beim Fly-over (jumpTo) die Höhe nicht, und die eigene Position rutscht aus dem Bild.
-  map.on("moveend", () => { if (map.terrain && !map.isMoving()) map._elevationFreeze = false; });
+  map.on("moveend", () => {
+    if (map.terrain && !map.isMoving()) map._elevationFreeze = false;
+    if (mapReady && S.route && !FO.playing && S.mapMode !== "detail") lostCheck(at(FO.s));
+  });
   const iv = setInterval(() => { init(); if (mapReady) clearInterval(iv); }, 300);
 }
 const empty = () => ({ type: "FeatureCollection", features: [] });
@@ -615,10 +631,11 @@ function camera(dt) {
   me.setLngLat([c[0], c[1]]);
   updRead();
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
-  if (FO.touch || !FO.follow) return;
+  if (FO.touch || !FO.follow) { lostCheck(c); return; }
   // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt Position und Blickrichtung. Nur wenn das
   // Gelände die Sicht verdeckt (bergab), stellt autoPitch die Kamera vorübergehend steiler.
   // Bildausschnitt weich nachführen: wenn die Infokarte auf- oder zugeht, gleitet die Position mit statt zu springen
+  if (!$("#follow").hidden) $("#follow").hidden = true;
   S.map.jumpTo({ bearing: FO.bearing });
   autoPitch(dt);
   const prev = FO.off; aim(c);
@@ -706,6 +723,13 @@ function endTouch() {
     if (Math.hypot(pt.x - w / 2, pt.y - h / 2) > Math.min(w, h) * 0.15) setFollow(false);
   }
 }
+// Ist die eigene Position nicht mehr im Bild (etwa nach Zoomen), den Folgen-Knopf zeigen, auch ohne Verschieben
+function lostCheck(c) {
+  if (!S.map || !mapReady) return;
+  const cv = S.map.getCanvas(), pt = S.map.project([c[0], c[1]]);
+  const on = isFinite(pt.x) && pt.x >= 0 && pt.y >= 0 && pt.x <= cv.clientWidth && pt.y <= cv.clientHeight;
+  $("#follow").hidden = FO.follow && on;
+}
 function setFollow(on) { FO.follow = on; $("#follow").hidden = on; if (on) FO.bearing = null; }
 function updRead() {
   if (!S.route) return; const c = at(FO.s);
@@ -716,6 +740,12 @@ function tick(ts) {
   if (!FO.playing) return;
   if (SOFT_GL && FO.last && ts - FO.last < 50) { requestAnimationFrame(tick); return; }
   const dt = Math.min(0.25, (ts - (FO.last || ts)) / 1000); FO.last = ts;
+  // Solange ein Finger (oder das Mausrad) auf der Karte ist, hält der Flug an. Sonst fliegt die Position
+  // weiter, während die Kamera auf das Ende der Geste wartet, und ist danach aus dem Bild.
+  if (FO.touch && FO.follow) {
+    if (FO.down && performance.now() - (FO.lastEv || 0) > 4000 && FO.release) FO.release();
+    requestAnimationFrame(tick); return;
+  }
   if (FO.hold > 0) { if (FO.hold > 1e8) { requestAnimationFrame(tick); return; } FO.hold -= dt; $("#bar").style.width = Math.max(0, 100 - FO.hold / 9 * 100) + "%"; if (FO.hold <= 0) hideStop(); requestAnimationFrame(tick); return; }
   const next = FO.s + dt * BASE * FO.speed;
   const s = S.res.spots.find(s => !FO.shown.has(s.nr) && s.from - 120 <= next && s.from - 120 > FO.s - 1);
@@ -728,7 +758,7 @@ function tick(ts) {
 function play() {
   if (!S.map || !mapReady) return;
   if (FO.s >= total()) { FO.s = 0; FO.shown = new Set(); }
-  FO.playing = true; FO.last = 0; FO.bearing = null; FO.off = null; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
+  FO.playing = true; FO.last = 0; FO.bearing = null; FO.off = null; FO.touch = false; FO.down = false; setFollow(true); $("#play").textContent = "⏸"; $("#play").setAttribute("aria-label", "Pause");
   const c = at(FO.s);
   // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
   const close = S.map.getZoom() >= 13;
@@ -752,7 +782,24 @@ function play() {
 }
 function pause() { FO.playing = false; const b = $("#play"); if (b) { b.textContent = "▶"; b.setAttribute("aria-label", "Fly-over starten"); } }
 $("#play").onclick = () => FO.playing ? pause() : play();
-$("#follow").onclick = () => { setFollow(true); if (mapReady && !FO.playing) { const c = at(FO.s); const now = S.map.getCenter(); const ctr = aim(c); S.map.jumpTo({ center: now }); S.map.easeTo({ center: ctr, duration: 800 }); } }; // Folgen ändert Zoom und Neigung nicht
+// Folgen holt die Kamera immer zurück: eine hängende Geste wird beendet, und wer sich weit heraus- oder
+// hineingezoomt hat, bekommt wieder den Fly-over-Ausschnitt. Sonst bleiben Zoom und Neigung des Nutzers.
+$("#follow").onclick = () => {
+  if (!mapReady) return;
+  const map = S.map;
+  map.stop(); FO.touch = false; FO.down = false; FO.autoP = null; FO.off = null;
+  setFollow(true);
+  const c = at(FO.s), z = map.getZoom();
+  if (z < 13 || z > 17.5) { FO.zoom = 15.9; FO.pitch = 72; }
+  const zz = z < 13 || z > 17.5 ? FO.zoom : z, pp = z < 13 || z > 17.5 ? FO.pitch : map.getPitch();
+  FO.bearing = brg(c, at(FO.s + 350));
+  const now = { center: map.getCenter(), zoom: z, pitch: map.getPitch(), bearing: map.getBearing() };
+  map.jumpTo({ zoom: zz, pitch: pp, bearing: FO.bearing }); const ctr = aim(c);
+  map.jumpTo(now);
+  // Im Flug setzt camera() gleich im nächsten Bild die Position; angehalten sanft hinfahren
+  if (FO.playing) { map.jumpTo({ zoom: zz, pitch: pp }); camera(1); }
+  else map.easeTo({ center: ctr, zoom: zz, pitch: pp, bearing: FO.bearing, duration: 700 });
+};
 $("#speed").onclick = () => { FO.speed = SPEEDS[(SPEEDS.indexOf(FO.speed) + 1) % SPEEDS.length]; $("#speed").textContent = String(FO.speed).replace(".", ",") + "×"; };
 $("#pos").oninput = e => { pause(); setFollow(true); hideStop(); FO.s = e.target.value / 1000 * total(); FO.shown = new Set(S.res.spots.filter(s => s.from < FO.s).map(s => s.nr)); if (mapReady) camera(1); };
 function showStop(s, auto) {
