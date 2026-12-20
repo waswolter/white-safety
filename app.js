@@ -424,13 +424,14 @@ function ensureMap() {
     map.addSource("steep", { type: "geojson", data: empty() });
     map.addSource("crit", { type: "geojson", data: empty() });
     map.addSource("forest", { type: "geojson", data: empty() });
-    // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie; Steilheit: Hangneigungsfarben 30/35/40/45°
+    // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie (über dem Waldband); Steilheit: Hangneigungsfarben 30/35/40/45°
+    // Im Wald: breites grünes Band unter der Route (auch in 3D und über grünem Wald der Karte gut zu sehen);
+    // Steilheit an der Spur zählt dort nicht (offene Hänge darüber schon)
+    map.addLayer({ id: "forest", type: "line", source: "forest", paint: { "line-color": "#2f8a2c", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "route-case", type: "line", source: "route", paint: { "line-color": "#fff", "line-width": 7 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit-halo", type: "line", source: "crit", paint: { "line-color": "#fff", "line-width": 17 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
-    // Im Wald: grün gestrichelt über der Route; Steilheit an der Spur zählt dort nicht (offene Hänge darüber schon)
-    map.addLayer({ id: "forest", type: "line", source: "forest", paint: { "line-color": "#3f6b3a", "line-width": 4, "line-dasharray": [1.5, 1] }, layout: { "line-join": "round" } });
     map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
     // Antippen des dunklen Bands (großzügige Trefferfläche) öffnet die Infokarte der Stelle
     map.on("click", e => {
