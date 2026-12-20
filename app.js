@@ -530,7 +530,8 @@ function drawRoute() {
   FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
   const cv = map.getCanvas(), hudH = cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: brg(p[0], p[p.length - 1]), duration: 800 });
+  // Übersicht immer vom Tal zum Gipfel hin: Bei einer Abfahrt würde der Blick vom Gipfel aus den Hang dahinter verdecken
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: S.route.kind === "down" ? brg(p[p.length - 1], p[0]) : brg(p[0], p[p.length - 1]), duration: 800 });
   // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
   // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
   const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
@@ -577,12 +578,55 @@ function camera(dt) {
   updRead();
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
   if (FO.touch || !FO.follow) return;
-  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
+  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt Position und Blickrichtung. Nur wenn das
+  // Gelände die Sicht verdeckt (bergab), stellt autoPitch die Kamera vorübergehend steiler.
   // Bildausschnitt weich nachführen: wenn die Infokarte auf- oder zugeht, gleitet die Position mit statt zu springen
   S.map.jumpTo({ bearing: FO.bearing });
+  autoPitch(dt);
   const prev = FO.off; aim(c);
   if (prev && FO.off) { const k = Math.min(1, dt * 2.5); FO.off = [prev[0] + (FO.off[0] - prev[0]) * k, prev[1] + (FO.off[1] - prev[1]) * k]; }
   S.map.jumpTo({ center: FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]] });
+}
+// Bergab schaut die Kamera von oberhalb über die Geländekante. Bei flachem Blick (große Neigung) verdeckt
+// der Hang hinter der eigenen Position dann die Spur, etwa am Schafreuter-Gipfel: Die Abfahrt bleibt unsichtbar.
+// Darum alle 0,3 s prüfen, ob die Sichtlinie zur Position und zur Spur der nächsten 400 m frei ist, und die
+// Kamera sonst steiler stellen (höchstens bis 35°). Ist die Sicht wieder frei, geht sie zurück auf die Neigung des Nutzers.
+const FOV = 36.87 * Math.PI / 180; // Standard-Blickwinkel von MapLibre
+function sightClear(pitch) {
+  const map = S.map, cv = map.getCanvas(), m = map.getCenter(), lat = m.lat * Math.PI / 180;
+  const mpp = 40075016.686 * Math.cos(lat) / (512 * 2 ** map.getZoom());
+  const d = 0.5 / Math.tan(FOV / 2) * cv.clientHeight * mpp, p = pitch * Math.PI / 180, b = FO.bearing * Math.PI / 180;
+  const ex = map.getTerrain() ? map.getTerrain().exaggeration || 1 : 1;
+  // Kameraposition: hinter der Position, gegen die Blickrichtung; Höhen relativ zur Kartenmitte (wie queryTerrainElevation)
+  const back = d * Math.sin(p), camH = d * Math.cos(p);
+  // Drehpunkt der Kamera ist die Kartenmitte (aim() schiebt sie etwas vor die eigene Position)
+  const cam = [m.lng - Math.sin(b) * back / (111320 * Math.cos(lat)), m.lat - Math.cos(b) * back / 111320];
+  const hCam = (map.queryTerrainElevation(m) || 0) + camH;
+  for (const ds of [0, 60, 150, 250, 400]) {
+    if (FO.s + ds > total()) break;
+    const q = at(FO.s + ds), hq = map.queryTerrainElevation([q[0], q[1]]);
+    if (hq == null) continue;
+    for (let k = 1; k < 12; k++) {
+      const f = k / 12, x = cam[0] + (q[0] - cam[0]) * f, y = cam[1] + (q[1] - cam[1]) * f;
+      const ht = map.queryTerrainElevation([x, y]); if (ht == null) continue;
+      if (ht > hCam + (hq - hCam) * f - 12 * ex) return false;
+    }
+  }
+  return true;
+}
+function autoPitch(dt) {
+  if (!S.map.getTerrain()) { FO.autoP = null; return; }
+  const user = FO.pitch;
+  FO.chk = (FO.chk || 0) - dt;
+  if (FO.chk <= 0 || FO.autoP == null) {
+    FO.chk = 0.3;
+    let p = user; while (p > 35 && !sightClear(p)) p -= 5;
+    FO.want = Math.max(35, p);
+  }
+  if (FO.autoP == null) FO.autoP = S.map.getPitch();
+  const k = Math.min(1, dt * 1.5);
+  FO.autoP += (FO.want - FO.autoP) * k;
+  if (Math.abs(FO.autoP - S.map.getPitch()) > 0.05) S.map.jumpTo({ pitch: FO.autoP });
 }
 // Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
 // eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
@@ -613,7 +657,10 @@ function endTouch() {
   if (!FO.touch) return;
   FO.touch = false;
   if (!S.map || !mapReady) return;
-  FO.zoom = S.map.getZoom(); FO.pitch = S.map.getPitch();
+  FO.zoom = S.map.getZoom();
+  // Neigung des Nutzers merken, aber nicht die, die autoPitch gerade selbst eingestellt hat
+  const pi = S.map.getPitch(); if (FO.autoP == null || Math.abs(pi - FO.autoP) > 0.5) FO.pitch = pi;
+  FO.autoP = null;
   // Verschieben mit einem Finger (oder der Maus) löst die Kamera von der Route; Zoomen mit zwei Fingern nicht
   if (FO.follow && FO.dragged && !FO.multi) {
     const c = at(FO.s), pt = S.map.project([c[0], c[1]]), cv = S.map.getCanvas();
@@ -647,6 +694,8 @@ function play() {
   const c = at(FO.s);
   // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
   const close = S.map.getZoom() >= 13;
+  if (close && (FO.autoP == null || Math.abs(S.map.getPitch() - FO.autoP) > 0.5)) FO.pitch = S.map.getPitch();
+  FO.autoP = null;
   const z = close ? S.map.getZoom() : FO.zoom, pi = close ? S.map.getPitch() : FO.pitch, be = brg(c, at(FO.s + 350));
   // Anflug selbst steuern (statt easeTo): In jedem Bild wird die Position neu ins Bild gerechnet,
   // so bleibt der Startpunkt während des Heranzoomens sichtbar.
