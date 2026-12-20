@@ -144,6 +144,53 @@ table.facts td:first-child{color:var(--muted)}
 a{color:var(--water);text-decoration-thickness:1px;text-underline-offset:2px}
 ul{padding-left:20px}li{margin:4px 0}
 .maplibregl-ctrl-group{border-radius:var(--r)!important;border:1.3px solid var(--ink);box-shadow:none!important;background:var(--card)!important}
+/* Tour-Ansicht: Vollbild-Karte mit Infoblatt, das man von unten hochzieht (eingeklappt, halb, ganz) */
+.back{position:absolute;top:10px;left:10px;z-index:3;display:none;align-items:center;gap:4px;min-height:44px;padding:0 14px 0 10px;border:1.3px solid var(--ink);border-radius:999px;background:rgba(251,249,243,.97);color:var(--ink);font:700 16px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgba(42,40,35,.25);cursor:pointer}
+.back svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#v-map.detail .back{display:inline-flex}
+#v-map.detail .hud,#v-map.detail .maplibregl-ctrl-attrib{display:none}
+#v-map.detail .legend{top:64px}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;display:none;flex-direction:column;background:var(--card);border:1.5px solid var(--ink);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 18px rgba(42,40,35,.25);transition:transform .3s cubic-bezier(.2,.8,.2,1);will-change:transform}
+#v-map.detail .sheet{display:flex}
+.sheet.drag{transition:none}
+.sheet .attr{position:absolute;right:8px;bottom:100%;margin-bottom:6px;font-size:11px;line-height:1.3;background:rgba(251,249,243,.9);padding:2px 7px;border-radius:3px;color:var(--muted)}
+.sheet .attr a{color:var(--muted)}
+.sheet .fly{position:absolute;left:10px;bottom:100%;margin-bottom:10px;min-height:42px;padding:0 16px;border-radius:999px;box-shadow:0 2px 8px rgba(42,40,35,.3)}
+.sheet[data-s=full] .fly{display:none}
+.sheet .attr{bottom:100%;max-width:calc(100% - 160px);text-align:right}
+button.sh-amp{border:0;background:none;padding:0;font:inherit;cursor:pointer}
+.grab{flex:none;display:grid;place-items:center;width:100%;height:24px;border:0;background:none;cursor:grab;touch-action:none;padding:0}
+.grab i{display:block;width:46px;height:5px;border-radius:3px;background:#c9bc9f}
+.sh-body{flex:1;overflow:hidden;padding:0 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet[data-s=full] .sh-body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.sh-head{display:flex;gap:12px;align-items:center;cursor:pointer;touch-action:none}
+.sh-head .tt{flex:1}
+.sh-head .tt b{display:block;font:700 23px/1.1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
+.sh-amp{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+.sh-amp .sq{display:flex;gap:3px}
+.sh-amp small{font:700 11px/1.1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:center;max-width:110px}
+.lvl.na{background:var(--paper2);color:var(--muted)}
+.sh-sum{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 0 10px;border-bottom:1px dashed var(--line);font-size:15px;touch-action:none}
+.sh-sum .dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--crit);box-shadow:0 0 0 2px #fff,0 0 0 3px var(--crit)}
+.sh-sum .dot.no{background:#fff}
+.kz{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px;margin:10px 0 4px}
+.kz b{display:block;font:700 19px/1.1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}
+.kz small{display:block;color:var(--muted);font-size:12px;line-height:1.2}
+.kz .wide{grid-column:span 3}
+.sh-btns{display:flex;gap:8px;margin:10px 0 2px}.sh-btns .btn{flex:1;padding:0 10px}
+.sh-sec{margin-top:18px}
+.sh-sec table.facts td:first-child{white-space:nowrap;vertical-align:top}
+.sh-sec>h3{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.3px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
+.chip[aria-pressed=true]{border-color:var(--act);background:#f3e9f2;box-shadow:inset 0 0 0 1px var(--act)}
+.prof{display:block;width:100%;height:auto;margin:4px 0}
+.sh-spot{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;width:100%;padding:10px 0;border:0;border-top:1px dashed var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.sh-spot:first-of-type{border-top:0}
+.sh-spot .mk{width:28px;height:28px;font-size:14px;line-height:23px;cursor:pointer}
+.sh-spot .go{color:var(--act);font-weight:700;font-size:20px}
+.nav-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:8px 0 4px;text-decoration:none}
+@media(min-width:900px){.sheet{left:12px;right:auto;width:440px}}
 @media(min-width:900px){.view{padding:28px max(24px,calc(50% - 380px))}}
 </style>
 </head>
@@ -175,6 +222,7 @@ ul{padding-left:20px}li{margin:4px 0}
   </section>
   <section class="view" id="v-map">
     <div id="map"></div>
+    <button class="back" id="back" aria-label="Zurück zur Tourauswahl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Touren</button>
     <details class="legend" open><summary><span class="t">Legende</span></summary>
       <div class="lbl" style="font-size:12px">Hangneigung an oder über der Spur</div>
       <div class="sc"><span style="background:var(--s30)">30°</span><span style="background:var(--s35)">35°</span><span style="background:var(--s40)">40°</span><span style="background:var(--s45)">45°+</span></div>
@@ -192,6 +240,12 @@ ul{padding-left:20px}li{margin:4px 0}
         <div class="read" id="read">–</div>
       </div>
     </div>
+    <section class="sheet" id="sheet" data-s="half" aria-label="Tourinfo">
+      <div class="attr">Karte © <a href="https://opentopomap.org/about" target="_blank" rel="noopener">OpenTopoMap</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></div>
+      <button class="btn fly" id="shFly">▶ Fly-over</button>
+      <button class="grab" id="grab" aria-label="Infoblatt vergrößern oder verkleinern"><i></i></button>
+      <div class="sh-body" id="shBody"></div>
+    </section>
   </section>
   <section class="view" id="v-list">
     <div id="list"></div>

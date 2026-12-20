@@ -30,15 +30,24 @@ function toggleTop(id) {
 }
 
 // ---------- Navigation ----------
-function show(v) {
+// "detail" ist die Tour-Ansicht: dieselbe Karte wie beim Fly-over, aber mit Infoblatt statt Steuerleiste
+function show(v, keepCamera) {
   // Ohne gewählte Tour gibt es keinen Lagebericht, Fly-over und keine Stellen: zur Tourauswahl
-  if (!S.tour && ["lb", "map", "list"].includes(v)) {
+  if (!S.tour && ["lb", "map", "list", "detail"].includes(v)) {
     if (S.routes) status("Bitte zuerst eine Tour wählen: eine Top- oder Beispieltour antippen, eine Tour suchen oder eine GPX-Datei laden.", "warn");
     v = "tour";
   }
-  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.v === v));
-  if (v === "map") ensureMap();
+  const sec = v === "detail" ? "map" : v, tab = v === "detail" ? "tour" : v;
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + sec));
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.v === tab));
+  if (sec === "map") {
+    const was = S.mapMode; S.mapMode = v;
+    $("#v-map").classList.toggle("detail", v === "detail");
+    if (v === "detail") { $(".legend").open = false; hideStop(); requestAnimationFrame(() => setSheet(S.sheet || "half", true)); }
+    ensureMap();
+    // Wechsel zwischen Tour-Ansicht und Fly-over: Route neu einpassen, weil unten etwas anderes die Karte verdeckt
+    if (!keepCamera && (S.fitPending || (was && was !== v))) whenMap(() => setTimeout(fitAll, 60));
+  }
   if (v !== "map") pause();
   if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
 }
@@ -84,14 +93,14 @@ Promise.all([
   const t = allTours().find(x => x.id === store.get("tour"));
   if (t) selectTour(t.id, store.get("route", 0));
   const h = location.hash.slice(1);
-  if (["tour", "lb", "map", "list", "info"].includes(h)) show(h);
+  if (["tour", "lb", "map", "list", "info", "detail"].includes(h)) show(h);
   refreshLB();
 }).catch(e => { $("#tours").innerHTML = `<div class="card err">Daten konnten nicht geladen werden: ${esc(e.message)}</div>`; });
 
 function tourCard(t, isTop) {
   return `
-    <div class="card tour" data-t="${esc(t.id)}">
-      <div style="display:flex;gap:8px;align-items:start"><div style="flex:1"><b>${esc(t.peak)}</b><div class="muted">${esc(t.region || "keine Lagebericht-Region")} · Quelle: ${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">${esc(t.source)}</a>` : esc(t.source)}</div></div>
+    <div class="card tour" data-t="${esc(t.id)}" style="cursor:pointer">
+      <div style="display:flex;gap:8px;align-items:start"><div style="flex:1"><b>${esc(t.peak)}</b><div class="muted">${esc(t.region || "keine Lagebericht-Region")} · Quelle: ${esc(t.source)}</div></div>
       <button class="btn sec star" data-t="${esc(t.id)}" aria-pressed="${!!isTop}" aria-label="${isTop ? `${esc(t.peak)} aus den Top-Touren nehmen` : `${esc(t.peak)} zu den Top-Touren`}">${isTop ? "★" : "☆"}</button>
       ${t.user && !isTop ? `<button class="btn sec del" data-t="${esc(t.id)}" style="min-height:36px;padding:0 10px" aria-label="Tour ${esc(t.peak)} löschen">✕</button>` : ""}</div>
       <div class="routes">${t.routes.map((r, i) => {
@@ -112,10 +121,12 @@ function renderTours() {
     (tops.length < TOP_MAX ? `<p class="muted">${tops.length ? "Noch" : "Hier liegen deine bis zu drei Lieblingstouren. Noch"} ${TOP_MAX - tops.length === 1 ? "ein Platz" : (TOP_MAX - tops.length) + " Plätze"} frei: bei einer Tour unten ☆ antippen. Die Auswahl bleibt nur auf diesem Gerät gespeichert.</p>` : "");
   $("#tours").innerHTML = (my.length ? `<h3>Meine Touren</h3>${my.map(t => tourCard(t)).join("")}` : "") +
     (ex.length ? `<h3>Beispieltouren</h3>${ex.map(t => tourCard(t)).join("")}` : "");
-  document.querySelectorAll(".star").forEach(b => b.onclick = () => toggleTop(b.dataset.t));
-  document.querySelectorAll(".rbtn").forEach(b => b.onclick = () => { selectTour(b.dataset.t, +b.dataset.r); show("lb"); });
-  document.querySelectorAll(".del").forEach(b => b.onclick = () => {
-    const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
+  document.querySelectorAll(".star").forEach(b => b.onclick = e => { e.stopPropagation(); toggleTop(b.dataset.t); });
+  // Antippen einer Route (oder der Tourkarte) öffnet die Tour-Ansicht: Karte mit Route und Infoblatt
+  document.querySelectorAll(".rbtn").forEach(b => b.onclick = e => { e.stopPropagation(); openTour(b.dataset.t, +b.dataset.r); });
+  document.querySelectorAll(".tour").forEach(c => c.onclick = () => openTour(c.dataset.t, S.tour && S.tour.id === c.dataset.t ? S.tour.routes.indexOf(S.route) : 0));
+  document.querySelectorAll(".del").forEach(b => b.onclick = e => {
+    e.stopPropagation(); const t = mine().find(x => x.id === b.dataset.t); if (!t) return;
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Löschen?"; return; }
     saveMine(mine().filter(x => x.id !== t.id));
     if (S.tour && S.tour.id === t.id) clearTour();
@@ -138,7 +149,7 @@ async function addTour(t) {
   else status("");
   if (!mine().some(x => x.id === t.id)) S.routes.tours.unshift(t);
   $("#results").innerHTML = ""; renderTours();
-  selectTour(t.id, 0); show("lb");
+  openTour(t.id, 0);
 }
 async function runSearch() {
   const q = $("#q").value.trim(); if (!q || busy) return;
@@ -198,6 +209,11 @@ function selectTour(id, ri) {
   compute();
 }
 
+function openTour(id, ri) {
+  const same = S.tour && S.tour.id === id && S.tour.routes.indexOf(S.route) === ri;
+  if (!same) { S.sheet = "half"; selectTour(id, ri); }
+  show("detail");
+}
 function markSelected() {
   const id = S.tour && S.tour.id, ri = S.tour ? S.tour.routes.indexOf(S.route) : -1;
   document.querySelectorAll(".rbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === id && +b.dataset.r === ri));
@@ -245,7 +261,7 @@ function compute() {
   S.bulletins = L.bulletinsFor(S.data, S.regionKey, S.regionID);
   S.problems = L.problemsFor(S.bulletins, S.regionKey);
   S.res = L.analyse(S.route.pts, S.problems);
-  renderLB(); renderList(); if (S.map) drawRoute();
+  renderLB(); renderList(); renderSheet(); if (S.map) drawRoute();
 }
 
 // ---------- Lagebericht ----------
@@ -343,7 +359,7 @@ function renderList() {
   h += t.land ? `<p class="muted">Im Wald (laut OpenStreetMap) zählt die Steilheit an der Spur nicht, auf Forstwegen zählt die Steigung des Wegs. Offene Hänge über dem Wald zählen weiter. Wald auf dieser Route: etwa ${L.fmtM(forest * 15)}. Lichter Wald, Schneisen und Lichtungen fehlen in den Daten oft und schützen kaum.</p>`
     : `<p class="muted">Für diese Tour fehlen Wald und Forstwege. Steilheit im Wald und an Forstwegen wird wie offenes Gelände angezeigt. Die Tour neu suchen, um sie mit Wald auszuwerten.</p>`;
   $("#list").innerHTML = h;
-  document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map"); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
+  document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map", true); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
 }
 
 function renderSources() {
@@ -424,7 +440,7 @@ function ensureMap() {
       const p = S.route.pts; let bi = 0, bd = Infinity;
       for (let i = 0; i < p.length; i++) { const q = map.project([p[i][0], p[i][1]]), d = (q.x - e.point.x) ** 2 + (q.y - e.point.y) ** 2; if (d < bd) { bd = d; bi = i; } }
       const s = S.res.spots.reduce((a, s) => { const d = bi < s.i0 ? s.i0 - bi : bi > s.i1 ? bi - s.i1 : 0; return !a || d < a[1] ? [s, d] : a; }, null)[0];
-      gotoSpot(s, false);
+      openSpot(s);
     });
     mapReady = true; drawRoute();
     document.querySelectorAll(".maplibregl-compact-show").forEach(e => e.classList.remove("maplibregl-compact-show")); while (mapQ.length) mapQ.shift()();
@@ -529,16 +545,31 @@ function drawRoute() {
   markers.forEach(m => m.remove());
   markers = S.res.spots.map(s => {
     const el = document.createElement("div"); el.className = "mk"; el.textContent = s.nr; el.title = "Stelle " + s.nr;
-    el.onclick = ev => { ev.stopPropagation(); gotoSpot(s, false); };
+    el.onclick = ev => { ev.stopPropagation(); openSpot(s); };
     const q = p[s.iBest]; return new maplibregl.Marker({ element: el }).setLngLat([q[0], q[1]]).addTo(map);
   });
   if (!me) { const el = document.createElement("div"); el.style.cssText = "pointer-events:none;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #74306f;box-shadow:0 0 0 2px rgba(0,0,0,.3)"; me = new maplibregl.Marker({ element: el }); }
   me.setLngLat([p[0][0], p[0][1]]).addTo(map);
   FO.s = 0; FO.shown = new Set(); hideStop(); updRead();
+  fitAll();
+}
+// Unten verdeckter Teil der Karte: Steuerleiste beim Fly-over, Infoblatt (höchstens halb offen) in der Tour-Ansicht
+function coverH() {
+  const cv = S.map.getCanvas();
+  if (S.mapMode === "detail") return Math.min(sheetVis(S.sheet === "peek" ? "peek" : "half"), cv.clientHeight * 0.6);
+  return cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
+}
+function fitAll() {
+  if (!mapReady || !S.route) return;
+  // Karte gerade nicht sichtbar (Route aus der Liste gewählt): beim nächsten Anzeigen einpassen
+  if (!$("#v-map").classList.contains("on")) { S.fitPending = true; return; }
+  S.fitPending = false;
+  const map = S.map, p = S.route.pts, detail = S.mapMode === "detail";
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
-  const cv = map.getCanvas(), hudH = cv.clientHeight - (document.querySelector(".hud").getBoundingClientRect().top - cv.getBoundingClientRect().top);
-  // Übersicht immer vom Tal zum Gipfel hin: Bei einer Abfahrt würde der Blick vom Gipfel aus den Hang dahinter verdecken
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: Math.max(140, hudH + 60), left: 40, right: 70 }, pitch: 45, bearing: S.route.kind === "down" ? brg(p[p.length - 1], p[0]) : brg(p[0], p[p.length - 1]), duration: 800 });
+  const hudH = coverH();
+  // Fly-over-Übersicht immer vom Tal zum Gipfel hin: Bei einer Abfahrt würde der Blick vom Gipfel aus den Hang dahinter verdecken
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: detail ? 70 : 90, bottom: Math.max(detail ? 90 : 140, hudH + (detail ? 30 : 60)), left: 40, right: 70 }, pitch: detail ? 0 : 45,
+    bearing: detail ? 0 : S.route.kind === "down" ? brg(p[p.length - 1], p[0]) : brg(p[0], p[p.length - 1]), duration: 800 });
   // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
   // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
   const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
@@ -547,7 +578,7 @@ function drawRoute() {
 }
 function fitRoute(hudH) {
   const map = S.map, p = S.route.pts, cv = map.getCanvas(), w = cv.clientWidth, h = cv.clientHeight;
-  const box = [30, 80, w - 60, h - hudH - 30]; // links, oben, rechts, unten
+  const box = [30, S.mapMode === "detail" ? 64 : 80, w - 60, h - hudH - 20]; // links, oben, rechts, unten
   const step = Math.max(1, Math.floor(p.length / 80));
   for (let k = 0; k < 4; k++) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -749,6 +780,195 @@ function settleAbove(pt) {
   const ctr = aim(pt); S.map.jumpTo({ center: now });
   S.map.easeTo({ center: ctr, duration: 500 });
 }
+// Stelle antippen: in der Tour-Ansicht zum Fly-over an diese Stelle wechseln (dort steht die Infokarte zur Stelle)
+function openSpot(s) {
+  if (S.mapMode === "detail") show("map", true);
+  whenMap(() => gotoSpot(s, false));
+}
+
+// ---------- Tour-Ansicht: Infoblatt ----------
+// Kennzahlen aus der vorhandenen Spur (Punkte alle 15 m mit Höhe, Hangneigung, Exposition)
+function routeStats(r) {
+  const p = r.pts, n = p.length;
+  let gain = 0, loss = 0, ref = p[0][F.ele], hi = p[0], lo = p[0], st = 0, steepM = 0;
+  for (let i = 0; i < n; i++) {
+    const q = p[i], d = q[F.ele] - ref;
+    // Höhenmeter mit 10 m Schwelle, damit Rauschen im Geländemodell nicht mitzählt
+    if (d >= 10) { gain += d; ref = q[F.ele]; } else if (d <= -10) { loss -= d; ref = q[F.ele]; }
+    if (q[F.ele] > hi[F.ele]) hi = q; if (q[F.ele] < lo[F.ele]) lo = q;
+    // Steilheit an der Spur wie in der Auswertung: im Wald zählt sie nicht, auf Forstwegen die Steigung des Wegs
+    if (L.spotSlope(q) > L.spotSlope(p[st])) st = i;
+    if (L.spotSlope(q) > L.STEEP && i) steepM += q[F.dist] - p[i - 1][F.dist];
+  }
+  const len = p[n - 1][F.dist], up = r.kind === "up";
+  // Richtzeit Aufstieg: Angabe von swisstopo, sonst Faustformel (400 Hm bzw. 4 km pro Stunde, der kleinere Wert halb dazu)
+  let time = null, timeSrc = null;
+  if (up && r.time) { time = String(r.time); timeSrc = "Angabe swisstopo"; }
+  else if (up) {
+    const hv = gain / 400, hh = len / 4000, h = Math.max(hv, hh) + Math.min(hv, hh) / 2, m = Math.round(h * 60 / 15) * 15;
+    time = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; timeSrc = "Faustformel";
+  }
+  const sec = L.sector(p[st][F.aspect]);
+  // Hauptexposition: Anteile der Strecke in Gelände ab 15° (flacher ist die Exposition bedeutungslos)
+  const asp = {}; let aspM = 0;
+  for (let i = 1; i < n; i++) if (L.spotSlope(p[i]) >= 15) { const k = L.sector(p[i][F.aspect]), d = p[i][F.dist] - p[i - 1][F.dist]; asp[k] = (asp[k] || 0) + d; aspM += d; }
+  const main = Object.entries(asp).sort((a, b) => b[1] - a[1]).filter((x, i) => i === 0 || x[1] / aspM >= 0.2).slice(0, 2).map(x => L.SECTOR_NAME[x[0]]);
+  return { gain, loss, len, hi: hi[F.ele], lo: lo[F.ele], up, time, timeSrc, steep: { slope: Math.round(L.spotSlope(p[st])), sector: L.SECTOR_NAME[sec], ele: p[st][F.ele], dist: p[st][F.dist] }, steepM, main, aspM };
+}
+// Gefahrenstufen, die den Höhenbereich der Route betreffen (statt einer eigenen Ampel: die offiziellen EAWS-Farben)
+function tourRatings(st) {
+  const out = [], seen = new Set();
+  for (const b of S.bulletins) for (const r of b.ratings || []) {
+    if (!r.level) continue;
+    const lo = L.bound(r.above, S.regionKey), hi = L.bound(r.below, S.regionKey);
+    if ((lo != null && st.hi < lo) || (hi != null && st.lo > hi)) continue;
+    const k = r.level + "|" + (r.period || ""); if (seen.has(k)) continue; seen.add(k); out.push(r);
+  }
+  return out.sort((a, b) => b.level - a.level);
+}
+function tourProblems(st) {
+  return [...new Set(S.problems.filter(p => !((p.lo != null && st.hi < p.lo) || (p.hi != null && st.lo > p.hi))).map(p => p.name))];
+}
+// Höhenprofil: Linie in Hangneigungsfarben, markierte Stellen als dunkles Band darunter
+function profileSVG(r) {
+  const p = r.pts, W = 340, H = 120, l = 34, rt = 6, top = 8, bot = 22, len = p[p.length - 1][F.dist];
+  let lo = Infinity, hi = -Infinity; p.forEach(q => { lo = Math.min(lo, q[F.ele]); hi = Math.max(hi, q[F.ele]); });
+  const pad = Math.max(20, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const x = d => l + (d / len) * (W - l - rt), y = e => top + (1 - (e - lo) / (hi - lo)) * (H - top - bot);
+  const pts = p.map(q => `${x(q[F.dist]).toFixed(1)},${y(q[F.ele]).toFixed(1)}`);
+  const COL = { 30: "#f4d81c", 35: "#f39200", 40: "#e2231a", 45: "#8e3a8c" };
+  let seg = "";
+  for (let i = 1; i < p.length; i++) { const c = slopeClass(L.maxSlope(p[i])); if (c) seg += `<line x1="${pts[i - 1].split(",")[0]}" y1="${pts[i - 1].split(",")[1]}" x2="${pts[i].split(",")[0]}" y2="${pts[i].split(",")[1]}" stroke="${COL[c]}" stroke-width="4" stroke-linecap="round"/>`; }
+  const crit = S.res.spots.map(s => `<rect x="${x(s.from).toFixed(1)}" y="${H - bot + 3}" width="${Math.max(3, x(s.to) - x(s.from)).toFixed(1)}" height="6" fill="#1d1b18"/><text x="${((x(s.from) + x(s.to)) / 2).toFixed(1)}" y="${H - 2}" text-anchor="middle" font-size="9" font-weight="700" fill="#1d1b18">${s.nr}</text>`).join("");
+  const fmt = v => Math.round(v).toLocaleString("de-DE");
+  return `<svg class="prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Höhenprofil von ${fmt(p[0][F.ele])} bis ${fmt(p[p.length - 1][F.ele])} m über ${kmf(len)} km">
+    <polygon points="${l},${H - bot} ${pts.join(" ")} ${W - rt},${H - bot}" fill="#e9e2d0"/>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="#2f6fa8" stroke-width="2.2" stroke-linejoin="round"/>${seg}
+    <line x1="${l}" y1="${H - bot}" x2="${W - rt}" y2="${H - bot}" stroke="#9c6b3c" stroke-width=".8"/>
+    <text x="${l - 4}" y="${y(hi - pad) + 4}" text-anchor="end" font-size="9.5" fill="#6b6455">${fmt(hi - pad)}</text>
+    <text x="${l - 4}" y="${y(lo + pad) + 3}" text-anchor="end" font-size="9.5" fill="#6b6455">${fmt(lo + pad)}</text>
+    <text x="${W - rt}" y="${H - bot - 4}" text-anchor="end" font-size="9.5" fill="#6b6455">${kmf(len)} km</text>${crit}</svg>`;
+}
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function renderSheet() {
+  const t = S.tour, r = S.route, el = $("#shBody"); if (!t || !el) return;
+  const st = routeStats(r), ratings = tourRatings(st), probs = tourProblems(st), sp = S.res.spots;
+  const name = t.peak.replace(/\s*\(([\d.,]+) m\)$/, ""), official = (t.peak.match(/\(([\d.,]+) m\)$/) || [])[1];
+  const amp = ratings.length
+    ? `<div class="sq">${ratings.slice(0, 3).map(x => `<span class="lvl l${x.level}">${x.level}</span>`).join("")}</div><small>${esc(LEVEL_TXT[ratings[0].level])}${ratings[0].above ? " ab " + esc(ratings[0].above) : ratings[0].below ? " bis " + esc(ratings[0].below) : ""}</small>`
+    : `<div class="sq"><span class="lvl na">?</span></div><small>${S.lbLoading ? "wird geladen" : "kein Bericht"}</small>`;
+  const sum = !S.problems.length ? `<span class="dot no"></span><span>Lagebericht nennt kein Problem mit Exposition, keine Markierung</span>`
+    : sp.length ? `<span class="dot"></span><span><b>${sp.length} ${sp.length === 1 ? "Stelle" : "Stellen"}</b> mit Bezug zum Lagebericht${probs.length ? " · " + esc(probs.join(", ")) : ""}</span>`
+    : `<span class="dot no"></span><span>Keine Stelle mit Bezug zum Lagebericht${probs.length ? " · " + esc(probs.join(", ")) : ""}</span>`;
+  const start = (t.routes.find(x => x.kind === "up") || r).pts[0];
+  const [lon, lat] = [start[0].toFixed(5), start[1].toFixed(5)];
+  const apple = `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`, google = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+  let h = `<div class="sh-head" id="shHead"><div class="tt"><b>${esc(name)}</b><span class="muted">${esc(r.kind === "up" ? "Aufstieg" : "Abfahrt")}${r.name !== "Aufstieg" && r.name !== "Abfahrt" ? " · " + esc(r.name.replace(/^(Aufstieg|Abfahrt)\s*/, "")) : ""}</span></div><button class="sh-amp" id="shLB" aria-label="Lagebericht öffnen">${amp}</button></div>
+    <div class="sh-sum" id="shSum">${sum}</div>
+    <div class="kz" id="shHalfEnd">
+      <div><span class="lbl">${st.up ? "Aufstieg" : "Abfahrt"}</span><b>${L.fmtM(st.up ? st.gain : st.loss).replace(" m", " Hm")}</b></div>
+      <div><span class="lbl">Höchster Punkt</span><b>${L.fmtM(official ? +official.replace(/\D/g, "") : st.hi)}</b>${official && Math.abs(st.hi - +official.replace(/\D/g, "")) > 30 ? `<small>Spur bis ${L.fmtM(st.hi)}</small>` : ""}</div>
+      <div><span class="lbl">${st.up ? "Dauer" : "Länge"}</span><b>${st.up ? esc(st.time) : kmf(st.len) + " km"}</b>${st.up ? `<small>${esc(st.timeSrc)}</small>` : ""}</div>
+      <div><span class="lbl">Steilste Stelle</span><b><span class="slope c${slopeClass(st.steep.slope) || 30}"${st.steep.slope > 30 ? "" : ' style="background:#fff"'}>${st.steep.slope}°</span></b><small>${esc(st.steep.sector)}, ${L.fmtM(st.steep.ele)}</small></div>
+      <div><span class="lbl">Über 30°</span><b>${st.steepM ? "ca. " + L.fmtM(Math.round(st.steepM / 10) * 10) : "–"}</b><small>an der Spur</small></div>
+      <div><span class="lbl">${st.up ? "Länge" : "Talpunkt"}</span><b>${st.up ? kmf(st.len) + " km" : L.fmtM(st.lo)}</b><small>${st.up ? "Start " + L.fmtM(r.pts[0][F.ele]) : ""}</small></div>
+    </div>
+`;
+  if (t.routes.length > 1) h += `<div class="sh-sec"><h3>Route</h3><div class="chips">${t.routes.map((x, i) => `<button class="chip" data-r="${i}" aria-pressed="${x === r}">${x.kind === "up" ? "↑" : "↓"} ${esc(x.name)}</button>`).join("")}</div></div>`;
+  const tl = L.TREELINE[S.regionKey];
+  h += `<div class="sh-sec"><h3>Tourinfo</h3><table class="facts" style="width:100%">
+    <tr><td>Höhen</td><td>${L.fmtM(st.lo)} bis ${L.fmtM(st.hi)}${official ? ` · Gipfel ${L.fmtM(+official.replace(/\D/g, ""))}` : ""}</td></tr>
+    <tr><td>${st.up ? "Aufstieg" : "Abfahrt"}</td><td>${L.fmtM(st.up ? st.gain : st.loss).replace(" m", " Hm")} auf ${kmf(st.len)} km${st.up && st.loss > 30 ? `, dazwischen ${L.fmtM(st.loss).replace(" m", " Hm")} abwärts` : ""}</td></tr>
+    <tr><td>Hauptexposition</td><td>${st.main.length ? esc(st.main.join(" und ")) : "–"} <span class="muted">(Gelände ab 15°, ${L.fmtM(Math.round(st.aspM / 10) * 10)})</span></td></tr>
+    <tr><td>Steilste Stelle</td><td>${st.steep.slope}° ${S.tour.land ? "außerhalb des Waldes, " : ""}bei km ${kmf(st.steep.dist)}, ${esc(st.steep.sector)}, ${L.fmtM(st.steep.ele)}</td></tr>
+    ${tl ? `<tr><td>Waldgrenze</td><td>${st.hi < tl ? "Route bleibt unter" : st.lo >= tl ? "Route ganz über" : "Route quert"} ca. ${L.fmtM(tl)} <span class="muted">(angenommen)</span></td></tr>` : ""}
+    <tr><td>Schwierigkeit</td><td>${r.diff ? esc(r.diff) : `<span class="muted">nicht in den Tourdaten</span>`}</td></tr>
+    ${st.up ? `<tr><td>Dauer</td><td>${esc(st.time)} <span class="muted">(${esc(st.timeSrc)})</span></td></tr>` : ""}
+  </table></div>`;
+  h += `<div class="sh-sec"><h3>Höhenprofil</h3>${profileSVG(r)}<p class="muted" style="margin:0">Farbe: Hangneigung an oder über der Spur (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°). Dunkle Balken: markierte Stellen.</p></div>`;
+  h += `<div class="sh-sec"><h3>Kritische Abschnitte</h3>`;
+  if (!S.regionID) h += `<p class="muted">Diese Tour liegt außerhalb der Regionen mit Lagebericht in der App. Es gibt deshalb keinen Abgleich.</p>`;
+  else if (!S.problems.length) h += `<p class="muted">Der aktuelle Lagebericht nennt kein Lawinenproblem mit Exposition. Das heißt nicht, dass die Tour sicher ist.</p>`;
+  else if (!sp.length) h += `<p class="muted">Die Route führt nirgends durch über 30° steiles Gelände, das in Exposition und Höhe zu einem Lawinenproblem passt. Das heißt nicht, dass die Tour sicher ist.</p>`;
+  h += sp.map(s => `<button class="sh-spot" data-i="${s.nr - 1}"><span class="mk">${s.nr}</span><span><b style="font-family:'Barlow Condensed',system-ui;font-size:17px">km ${kmf(s.from)}–${kmf(s.to)} · ${L.fmtM(s.ele)}</b><br>
+      <span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}, ${esc(s.sectorName)} · <span class="muted">${esc(s.problems.join(", "))}</span></span><span class="go" aria-hidden="true">›</span></button>`).join("");
+  h += `<p class="sh-btns"><button class="btn" id="shFly2">▶ Fly-over</button><button class="btn sec" id="shLB2">Ganzer Lagebericht</button></p></div><div class="sh-sec"><h3>Ausgangspunkt</h3>
+    <p style="margin:0"><b>${L.fmtM(start[F.ele])}</b> · ${lat} N, ${lon} O</p>
+    <a class="btn nav-btn" href="${IOS ? apple : google}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg>Navigation zum Start</a>
+    <p class="muted" style="margin:0">oder in <a href="${IOS ? google : apple}" target="_blank" rel="noopener">${IOS ? "Google Maps" : "Apple Karten"}</a>. Ein Parkplatz ist in den Tourdaten nicht hinterlegt. Die Navigation führt zum ersten Punkt der Spur; je nach Quelle kann das auch eine Hütte oder Bergstation sein.</p></div>
+    <div class="sh-sec"><h3>Lagebericht-Region</h3><p style="margin:0">${S.regionID ? esc(regionNames(S.bulletins[0] || { regions: [S.regionID] }) || S.regionID) + ` <span class="muted">(${esc(S.regionID)})</span>` : "keine Region"} · <button class="lnk" id="shReg">prüfen oder ändern</button></p></div>
+    <p class="muted" style="margin-top:18px">Quelle der Route: ${esc(t.source)}${t.license ? ", " + esc(t.license) : ""}. Die App gibt kein Urteil wie „sicher“ oder „unsicher“. Maßgeblich sind der offizielle Lagebericht, deine Ausbildung und die Beurteilung vor Ort.</p>`;
+  el.innerHTML = h;
+  $("#shFly2").onclick = $("#shFly").onclick = () => { show("map"); whenMap(() => setTimeout(play, 900)); };
+  $("#shLB2").onclick = $("#shLB").onclick = e => { e.stopPropagation(); show("lb"); };
+  $("#shReg").onclick = () => show("lb");
+  $("#shHead").onclick = () => setSheet(S.sheet === "peek" ? "half" : S.sheet === "half" ? "full" : "half");
+  el.querySelectorAll(".chip").forEach(b => b.onclick = () => { S.sheet = S.sheet || "half"; selectTour(t.id, +b.dataset.r); });
+  el.querySelectorAll(".sh-spot").forEach(b => b.onclick = () => openSpot(S.res.spots[+b.dataset.i]));
+  if (S.mapMode === "detail") requestAnimationFrame(() => setSheet(S.sheet || "half", true));
+}
+// Sichtbare Höhe des Infoblatts je Zustand
+function sheetVis(state) {
+  const sh = $("#sheet"), H = $("#v-map").clientHeight, full = H - 62;
+  const peek = $("#shSum") ? $("#shSum").offsetTop + $("#shSum").offsetHeight + 1 : 110; // offsetTop zählt ab Oberkante Blatt
+  if (state === "peek") return Math.min(peek, full);
+  if (state === "half") { const e = $("#shHalfEnd"); return Math.max(peek, Math.min(e ? e.offsetTop + e.offsetHeight + 12 : H * 0.5, H * 0.6, full)); }
+  return full;
+}
+function setSheet(state, quiet) {
+  const sh = $("#sheet"), H = $("#v-map").clientHeight; if (!H) return;
+  const full = H - 62, prev = S.sheet;
+  S.sheet = state; sh.dataset.s = state;
+  sh.style.height = full + "px";
+  sh.style.transform = `translateY(${full - sheetVis(state)}px)`;
+  if (state !== "full") $("#shBody").scrollTop = 0;
+  $("#grab").setAttribute("aria-label", state === "full" ? "Infoblatt verkleinern" : "Infoblatt vergrößern");
+  // Karte nachführen, wenn das Blatt zwischen eingeklappt und halb wechselt
+  if (!quiet && prev !== state && state !== "full" && prev !== "full" && mapReady) setTimeout(fitAll, 320);
+}
+(function sheetDrag() {
+  const sh = $("#sheet"), body = $("#shBody");
+  let y0 = null, t0 = 0, base = 0, mode = null, last = 0, lastT = 0, v = 0;
+  const cur = () => { const m = /translateY\(([-\d.]+)px\)/.exec(sh.style.transform); return m ? +m[1] : 0; };
+  const start = (y, target) => {
+    y0 = y; t0 = performance.now(); base = cur(); mode = null; last = y; lastT = t0; v = 0;
+    sh._fromBody = body.contains(target) && !$("#shHead").contains(target) && !$("#shSum").contains(target);
+  };
+  const move = (y, ev) => {
+    if (y0 == null) return;
+    const dy = y - y0;
+    if (!mode) {
+      if (Math.abs(dy) < 6) return;
+      // Im ganz geöffneten Blatt scrollt der Inhalt; nur ganz oben zieht ein Wischen nach unten das Blatt zu
+      mode = S.sheet === "full" && sh._fromBody && (body.scrollTop > 0 || dy < 0) ? "scroll" : "drag";
+      if (mode === "drag") sh.classList.add("drag");
+    }
+    if (mode !== "drag") return;
+    if (ev.cancelable) ev.preventDefault();
+    const now = performance.now(); v = (y - last) / Math.max(1, now - lastT); last = y; lastT = now;
+    const H = $("#v-map").clientHeight, full = H - 62;
+    sh.style.transform = `translateY(${Math.max(0, Math.min(full - 60, base + dy))}px)`;
+  };
+  const end = () => {
+    if (y0 == null) return; y0 = null;
+    if (mode !== "drag") return;
+    sh.classList.remove("drag");
+    const full = $("#v-map").clientHeight - 62, vis = full - cur();
+    const opts = ["peek", "half", "full"].map(s => [s, sheetVis(s)]);
+    let pick;
+    if (Math.abs(v) > 0.5) { const i = opts.findIndex(o => o[0] === S.sheet); pick = opts[Math.max(0, Math.min(2, i + (v < 0 ? 1 : -1)))][0]; }
+    else pick = opts.reduce((a, o) => Math.abs(o[1] - vis) < Math.abs(a[1] - vis) ? o : a)[0];
+    setSheet(pick);
+  };
+  sh.addEventListener("touchstart", e => start(e.touches[0].clientY, e.target), { passive: true });
+  sh.addEventListener("touchmove", e => move(e.touches[0].clientY, e), { passive: false });
+  sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end);
+  $("#grab").addEventListener("mousedown", e => { start(e.clientY, e.target); e.preventDefault(); });
+  window.addEventListener("mousemove", e => move(e.clientY, e)); window.addEventListener("mouseup", end);
+  $("#grab").onclick = () => { if (mode === "drag") return; setSheet(S.sheet === "full" ? "half" : "full"); };
+  addEventListener("resize", () => { if (S.mapMode === "detail" && $("#v-map").classList.contains("on")) setSheet(S.sheet || "half", true); });
+})();
+$("#back").onclick = () => show("tour");
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 // Hinweis ohne Netz: welcher Lagebericht-Stand angezeigt wird
 function offlineNote() {
