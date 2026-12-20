@@ -339,6 +339,9 @@ function renderList() {
       <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr><tr><td>Gefahrenstufe</td><td>${spotInfo(s).ratings.map(r => `<span class="lvl sm l${r.level}">${r.level}</span>`).join(" ") || "–"}</td></tr></table></div></button>`).join("");
   const steep = S.res.flags.filter(f => f.steep).length;
   h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, auf der Karte in den Farben der Hangneigung (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°).</p>`;
+  const forest = r.pts.filter(q => q[F.forest] === 1).length;
+  h += t.land ? `<p class="muted">Im Wald (laut OpenStreetMap) zählt die Steilheit an der Spur nicht, auf Forstwegen zählt die Steigung des Wegs. Offene Hänge über dem Wald zählen weiter. Wald auf dieser Route: etwa ${L.fmtM(forest * 15)}. Lichter Wald, Schneisen und Lichtungen fehlen in den Daten oft und schützen kaum.</p>`
+    : `<p class="muted">Für diese Tour fehlen Wald und Forstwege. Steilheit im Wald und an Forstwegen wird wie offenes Gelände angezeigt. Die Tour neu suchen, um sie mit Wald auszuwerten.</p>`;
   $("#list").innerHTML = h;
   document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map"); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
 }
@@ -404,11 +407,14 @@ function ensureMap() {
     map.addSource("route", { type: "geojson", data: empty() });
     map.addSource("steep", { type: "geojson", data: empty() });
     map.addSource("crit", { type: "geojson", data: empty() });
+    map.addSource("forest", { type: "geojson", data: empty() });
     // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie; Steilheit: Hangneigungsfarben 30/35/40/45°
     map.addLayer({ id: "route-case", type: "line", source: "route", paint: { "line-color": "#fff", "line-width": 7 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit-halo", type: "line", source: "crit", paint: { "line-color": "#fff", "line-width": 17 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
+    // Im Wald: grün gestrichelt über der Route; Steilheit an der Spur zählt dort nicht (offene Hänge darüber schon)
+    map.addLayer({ id: "forest", type: "line", source: "forest", paint: { "line-color": "#3f6b3a", "line-width": 4, "line-dasharray": [1.5, 1] }, layout: { "line-join": "round" } });
     map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
     // Antippen des dunklen Bands (großzügige Trefferfläche) öffnet die Infokarte der Stelle
     map.on("click", e => {
@@ -490,7 +496,7 @@ function spotCard(s, auto) {
 }
 
 function classRuns() {
-  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(Math.max(q[F.slope], q[F.slopeA])));
+  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(L.maxSlope(q)));
   let cur = null, c0 = 0;
   for (let i = 0; i < p.length; i++) {
     const c = cls[i], xy = [p[i][0], p[i][1]];
@@ -516,6 +522,7 @@ function drawRoute() {
   const map = S.map, p = S.route.pts;
   map.getSource("route").setData(line(p.map(q => [q[0], q[1]])));
   map.getSource("steep").setData(classRuns());
+  map.getSource("forest").setData(runs(i => p[i][F.forest] === 1));
   const crit = new Set(); S.res.spots.forEach(s => { for (let i = s.i0; i <= s.i1; i++) crit.add(i); });
   map.getSource("crit").setData(runs(i => crit.has(i)));
   map.setLayoutProperty("ch30", "visibility", S.regionKey === "Schweiz" && store.get("ch30", true) ? "visible" : "none");

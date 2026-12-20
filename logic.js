@@ -12,7 +12,11 @@
   const regionKey = id => { const p = id && PREFIX.find(p => id.startsWith(p[0])); return p ? p[1] : null; };
   const SKIP = new Set(["favourable_situation", "no_distinct_avalanche_problem"]);
   const STEEP = 30;
-  const F = { lon: 0, lat: 1, ele: 2, dist: 3, slope: 4, aspect: 5, slopeA: 6, aspectA: 7, eleA: 8, distA: 9 };
+  const F = { lon: 0, lat: 1, ele: 2, dist: 3, slope: 4, aspect: 5, slopeA: 6, aspectA: 7, eleA: 8, distA: 9, forest: 10, road: 11 };
+  // Hangneigung an der Spur, wie sie zählt: im Wald (OpenStreetMap) nicht, der Wald hält den Hang meist.
+  // Auf einem Weg ist slope schon die Steigung des Wegs. Hänge über der Spur sind nur offenes Gelände.
+  const spotSlope = q => q[F.forest] ? 0 : q[F.slope];
+  const maxSlope = q => Math.max(spotSlope(q), q[F.slopeA]);
 
   const sector = deg => SECTORS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   const fmtM = m => Math.round(m).toLocaleString("de-DE") + " m";
@@ -69,9 +73,9 @@
   // Jeden Punkt prüfen, Treffer zu Stellen zusammenfassen
   function analyse(pts, problems) {
     const flags = pts.map(q => {
-      const spot = problems.filter(p => matches(p, q[F.slope], q[F.aspect], q[F.ele]));
+      const spot = problems.filter(p => matches(p, spotSlope(q), q[F.aspect], q[F.ele]));
       const above = problems.filter(p => matches(p, q[F.slopeA], q[F.aspectA], q[F.eleA]));
-      const steep = Math.max(q[F.slope], q[F.slopeA]) > STEEP;
+      const steep = maxSlope(q) > STEEP;
       return { spot, above, crit: spot.length > 0 || above.length > 0, steep };
     });
     const spots = [];
@@ -121,6 +125,6 @@
     return { nr: "112", name: "Europäischer Notruf", land: null };
   }
 
-  const api = { emergency, regionKey, PREFIX, SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
+  const api = { spotSlope, maxSlope, emergency, regionKey, PREFIX, SECTORS, SECTOR_NAME, TREELINE, STEEP, F, sector, bound, bulletinsFor, problemsFor, matches, problemText, analyse, fmtM };
   if (typeof module !== "undefined") module.exports = api; else root.WSLogic = api;
 })(this);
