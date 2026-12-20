@@ -8,7 +8,7 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Süd
 
 | Datei | Inhalt |
 |---|---|
-| `index.html`, `app.js` | App (MapLibre mit 3D-Gelände, fünf Ansichten) |
+| `index.html`, `app.js` | App (MapLibre mit 3D-Gelände, fünf Ansichten). Tour antippen öffnet die Tour-Ansicht: Karte mit Route und Infoblatt (eingeklappt, halb, ganz) mit Kennzahlen, Tourinfo, Höhenprofil, kritischen Abschnitten und Navigation zum Start |
 | `tour.js` | Neue Tour: Suche (Nominatim, Overpass, swisstopo), GPX-Import, Geländeauswertung im Browser, Zuordnung zur Lagebericht-Region |
 | `regions.json` | Vereinfachte Umrisse der EAWS-Mikroregionen (`scripts/build_regions.py`) |
 | `logic.js` | Regel für kritische Stellen (Hangneigung > 30°, Exposition und Höhe eines Lawinenproblems) |
