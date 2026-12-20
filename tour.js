@@ -132,26 +132,122 @@
     if (o[0] !== l[0] || o[1] !== l[1]) out.push(l);
     return out;
   }
-  // Steilstes Gelände direkt oberhalb: dem Gefälle bergauf folgen (bis 150 m)
-  function above(dem, lon, lat) {
-    let best = [dem.slope(lon, lat), dem.aspect(lon, lat), dem.ele(lon, lat), 0];
-    const mlat = 111320, mlon = 111320 * Math.cos(lat * rad); let d = 0, x = lon, y = lat;
-    while (d < 150) {
+  // ---------- Wald und befahrbare Wege (OpenStreetMap) ----------
+  // Ein 13-m-Geländeraster sieht keinen 4 m breiten Forstweg: Die "Hangneigung" auf dem Weg ist die der Flanke,
+  // die er quert. Deshalb: auf einem Weg zählt dessen Steigung, und steiler Wald gilt nicht als Hang über der Spur.
+  const ROADS = "track|service|unclassified|tertiary|secondary|primary|residential|living_street|road", ROAD_RE = new RegExp(`^(${ROADS})$`);
+  const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7;
+  // Offene Wege einer Fläche zu Ringen verbinden (Multipolygon)
+  function rings(ways) {
+    const out = [], open = [];
+    for (const w of ways) { if (w.length < 2) continue; if (same(w[0], w[w.length - 1])) out.push(w); else open.push(w); }
+    while (open.length) {
+      let r = open.pop(), grown = true;
+      while (grown && !same(r[0], r[r.length - 1])) {
+        grown = false;
+        for (let i = 0; i < open.length; i++) {
+          const w = open[i], end = r[r.length - 1];
+          if (same(w[0], end)) r = r.concat(w.slice(1));
+          else if (same(w[w.length - 1], end)) r = r.concat(w.slice(0, -1).reverse());
+          else continue;
+          open.splice(i, 1); grown = true; break;
+        }
+      }
+      if (r.length > 2) out.push(r);
+    }
+    return out;
+  }
+  class Land {
+    constructor(dem) { this.dem = dem; this.m = new Uint8Array(dem.W * dem.H); this.cells = new Map(); }
+    // Fläche (Ringe, gerade-ungerade-Regel) ins Raster des Geländemodells eintragen; Pixel ix liegt bei x = ix
+    fill(rs) {
+      const { W, H } = this.dem, rows = new Map();
+      for (const r of rs) {
+        const P = r.map(c => this.dem.px(c[0], c[1]));
+        for (let i = 0; i < P.length; i++) {
+          const a = P[i], b = P[(i + 1) % P.length]; if (a[1] === b[1]) continue;
+          const lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
+          for (let y = Math.max(0, Math.ceil(lo)); y < Math.min(H, hi); y++) {
+            const x = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if (!rows.has(y)) rows.set(y, []); rows.get(y).push(x);
+          }
+        }
+      }
+      for (const [y, xs] of rows) {
+        xs.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < xs.length; k += 2)
+          for (let x = Math.max(0, Math.ceil(xs[k])); x < Math.min(W, xs[k + 1]); x++) this.m[y * W + x] = 1;
+      }
+    }
+    forest(lon, lat) { const [x, y] = this.dem.px(lon, lat), ix = Math.round(x), iy = Math.round(y); return ix >= 0 && iy >= 0 && ix < this.dem.W && iy < this.dem.H && this.m[iy * this.dem.W + ix] === 1; }
+    // Wegsegmente in 100-m-Zellen einsortieren
+    addRoad(l) {
+      if (!this.mlon) this.mlon = 111320 * Math.cos(l[0][1] * rad); // ein fester Maßstab für alle Wege
+      const mlon = this.mlon;
+      for (let i = 1; i < l.length; i++) {
+        const a = [l[i - 1][0] * mlon, l[i - 1][1] * 111320], b = [l[i][0] * mlon, l[i][1] * 111320];
+        for (let cx = Math.floor(Math.min(a[0], b[0]) / 100); cx <= Math.floor(Math.max(a[0], b[0]) / 100); cx++)
+          for (let cy = Math.floor(Math.min(a[1], b[1]) / 100); cy <= Math.floor(Math.max(a[1], b[1]) / 100); cy++) {
+            const k = cx + "," + cy; if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push([a, b]);
+          }
+      }
+    }
+    road(lon, lat, tol) {
+      if (!this.mlon) return false;
+      const p = [lon * this.mlon, lat * 111320], cx = Math.floor(p[0] / 100), cy = Math.floor(p[1] / 100);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [a, b] of this.cells.get((cx + dx) + "," + (cy + dy)) || []) {
+        const vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy;
+        const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L2)) : 0;
+        if (Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy) <= (tol || 12)) return true;
+      }
+      return false;
+    }
+  }
+  async function loadLand(bbox, dem) {
+    const b = `${bbox[1] - 0.01},${bbox[0] - 0.01},${bbox[3] + 0.01},${bbox[2] + 0.01}`;
+    const d = await overpassQuery(`[out:json][timeout:50];
+(way["landuse"="forest"](${b});way["natural"="wood"](${b});relation["landuse"="forest"](${b});relation["natural"="wood"](${b}););out geom;
+way["highway"~"^(${ROADS})$"](${b});out geom;`, 60000);
+    const land = new Land(dem), geo = g => (g || []).filter(c => c).map(c => [c.lon, c.lat]);
+    for (const e of d.elements || []) {
+      const tg = e.tags || {};
+      if (e.type === "way" && tg.highway) { if (ROAD_RE.test(tg.highway)) { const l = geo(e.geometry); if (l.length > 1) land.addRoad(l); } }
+      else if (e.type === "way") { const l = geo(e.geometry); if (l.length > 3 && same(l[0], l[l.length - 1])) land.fill([l]); }
+      else if (e.type === "relation") land.fill(rings((e.members || []).filter(m => m.type === "way").map(m => geo(m.geometry))));
+    }
+    return land;
+  }
+
+  // Steilstes offenes Gelände direkt oberhalb: dem Gefälle bergauf folgen.
+  // Waldzellen zählen nicht, der Weg durch den Wald wird aber weiterverfolgt (bis 300 m),
+  // damit ein offener Hang über dem Wald sichtbar bleibt. Im Freien höchstens 150 m.
+  function above(dem, lon, lat, land, onRoad) {
+    const startOpen = !onRoad && !(land && land.forest(lon, lat));
+    let best = [startOpen ? dem.slope(lon, lat) : 0, dem.aspect(lon, lat), dem.ele(lon, lat), 0];
+    const mlat = 111320, mlon = 111320 * Math.cos(lat * rad); let d = 0, open = 0, x = lon, y = lat;
+    while (open < 150 && d < 300) {
       const [gx, gs] = dem.grad(x, y), gy = -gs, n = Math.hypot(gx, gy);
       if (n < 0.05) break;
       x += gx / n * 10 / mlon; y += gy / n * 10 / mlat; d += 10;
+      if (land && land.forest(x, y)) continue;
+      open += 10;
       const sl = dem.slope(x, y);
       if (sl > best[0]) best = [sl, dem.aspect(x, y), dem.ele(x, y), d];
     }
     return best;
   }
   const r1 = v => Math.round(v * 10) / 10, r6 = v => Math.round(v * 1e6) / 1e6;
-  function analyse(path, dem) {
-    const pts = resample(path); let dist = 0;
+  // Felder: lon, lat, ele, dist, slope, aspect, slopeAbove, aspectAbove, eleAbove, distAbove, forest, road
+  function analyse(path, dem, land) {
+    const pts = resample(path), n = pts.length, ele = pts.map(q => dem.ele(q[0], q[1]));
+    const dist = [0]; for (let i = 1; i < n; i++) dist.push(dist[i - 1] + hav(pts[i - 1], pts[i]));
     return pts.map((q, i) => {
-      if (i) dist += hav(pts[i - 1], q);
-      const [sa, aa, ea, da] = above(dem, q[0], q[1]);
-      return [r6(q[0]), r6(q[1]), Math.round(dem.ele(q[0], q[1])), Math.round(dist), r1(dem.slope(q[0], q[1])), Math.round(dem.aspect(q[0], q[1])), r1(sa), Math.round(aa), Math.round(ea), Math.round(da)];
+      const forest = land ? +land.forest(q[0], q[1]) : 0, road = land ? +land.road(q[0], q[1]) : 0;
+      // Auf einem Weg: Steigung des Wegs über ±30 m statt der Flanke, die er quert
+      let slope = dem.slope(q[0], q[1]);
+      if (road) { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2); slope = dist[b] > dist[a] ? Math.atan(Math.abs(ele[b] - ele[a]) / (dist[b] - dist[a])) / rad : 0; }
+      const [sa, aa, ea, da] = above(dem, q[0], q[1], land, road);
+      return [r6(q[0]), r6(q[1]), Math.round(ele[i]), Math.round(dist[i]), r1(slope), Math.round(dem.aspect(q[0], q[1])), r1(sa), Math.round(aa), Math.round(ea), Math.round(da), forest, road];
     });
   }
   // Punkte umdrehen (Abfahrt über die Aufstiegsroute) und die Distanz neu zählen
@@ -277,17 +373,26 @@
     return { name: nm && nm.textContent.trim(), line };
   }
 
+  // Geländemodell plus Wald und Wege; fehlen Wald und Wege (Server überlastet), geht es ohne weiter
+  async function terrain(bbox, progress) {
+    progress && progress("Geländedaten laden …");
+    const dem = await loadDEM(bbox, (i, n) => progress && progress(`Geländedaten laden … ${i}/${n}`));
+    progress && progress("Wald und Forstwege laden …");
+    let land = null;
+    try { land = await loadLand(bbox, dem); } catch (e) { console.warn("Wald und Wege nicht geladen:", e.message); }
+    return { dem, land };
+  }
+
   async function fromGPX(text, fileName, progress) {
     const g = parseGPX(text);
     const b = bboxOf([g.line]);
     if (b[0] < ALPS[0] - 3 || b[2] > ALPS[2] + 3 || b[1] < ALPS[1] - 3 || b[3] > ALPS[3] + 3) progress && progress("Achtung: Die Spur liegt außerhalb der Alpen.");
-    progress && progress("Geländedaten laden …");
-    const dem = await loadDEM(b, (i, n) => progress && progress(`Geländedaten laden … ${i}/${n}`));
+    const { dem, land } = await terrain(b, progress);
     progress && progress("Hangneigung und Exposition berechnen …");
     await new Promise(r => setTimeout(r, 30));
-    const pts = analyse(g.line, dem);
+    const pts = analyse(g.line, dem, land);
     const name = g.name || (fileName || "GPX-Spur").replace(/\.gpx$/i, "");
-    return finish({ peak: name, source: "Eigene GPX-Datei", sourceUrl: null, license: "eigene Datei", routes: upDown(pts, "") }, progress);
+    return finish({ peak: name, source: "Eigene GPX-Datei", sourceUrl: null, license: "eigene Datei", land: !!land, routes: upDown(pts, "") }, progress);
   }
 
   // ---------- Suche ----------
@@ -321,11 +426,13 @@
   }
 
   async function overpass(lat, lon) {
-    const q = `[out:json][timeout:25];
+    return overpassQuery(`[out:json][timeout:25];
 (relation(around:3000,${lat},${lon})["route"="ski"];relation(around:3000,${lat},${lon})["piste:type"="skitour"];)->.r;
 .r out geom;
 way(r.r)["piste:type"="downhill"]->.dh; .dh out ids;
-way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
+way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`, 55000);
+  }
+  async function overpassQuery(q, ms) {
     // Die öffentlichen Server sind oft überlastet: zwei gleichzeitig fragen, die erste gültige Antwort zählt
     const ask = async (u, ms) => {
       try {
@@ -338,10 +445,10 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
       } catch (e) { throw e.name === "AbortError" ? new Error("Zeitüberschreitung") : e.name === "SyntaxError" ? new Error("Server gestört") : e; }
     };
     const MAIN = "https://overpass-api.de/api/interpreter", RU = "https://maps.mail.ru/osm/tools/overpass/api/interpreter";
-    try { return await Promise.any([ask(MAIN, 55000), ask(RU, 55000)]); }
+    try { return await Promise.any([ask(MAIN, ms), ask(RU, ms)]); }
     catch (e) {
       await new Promise(r => setTimeout(r, 2000));
-      try { return await Promise.any([ask(MAIN, 55000), ask("https://overpass.private.coffee/api/interpreter", 55000)]); }
+      try { return await Promise.any([ask(MAIN, ms), ask("https://overpass.private.coffee/api/interpreter", ms)]); }
       catch (e2) { throw new Error("Server überlastet"); }
     }
   }
@@ -395,8 +502,7 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
   // Einen Routenvorschlag auswerten
   async function fromCandidate(c, progress) {
     const all = c.parts ? c.parts.flatMap(p => p.lines) : c.lines.concat(c.downLines || []);
-    progress && progress("Geländedaten laden …");
-    const dem = await loadDEM(bboxOf(all), (i, n) => progress && progress(`Geländedaten laden … ${i}/${n}`));
+    const { dem, land } = await terrain(bboxOf(all), progress);
     progress && progress("Route zusammensetzen und Gelände auswerten …");
     await new Promise(r => setTimeout(r, 30));
     let routes = [];
@@ -405,7 +511,7 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
       for (const p of parts) {
         const path = routesTo(p.lines, dem, { peak: c.peak })[0];
         if (!path) continue;
-        const pts = analyse(path, dem);
+        const pts = analyse(path, dem, land);
         if (p.down) routes.push({ name: p.label, kind: "down", diff: p.diff, sac: p.sac, pts: reverse(pts) });
         else {
           routes.push({ name: p.label, kind: "up", diff: p.diff, time: p.time, sac: p.sac, pts });
@@ -418,19 +524,19 @@ way(around:5000,${lat},${lon})["piste:type"="skitour"]; out geom;`;
       const paths = routesTo(c.lines, dem, { peak: c.peak, maxRoutes: c.src === "osmways" ? 3 : 1 });
       if (!paths.length) throw new Error("Aus den Daten ließ sich keine durchgehende Route bilden.");
       paths.forEach((p, n) => {
-        const pts = analyse(p, dem), lab = paths.length > 1 ? ` ${n + 1} (ab ${Math.round(pts[0][2]).toLocaleString("de-DE")} m)` : "";
+        const pts = analyse(p, dem, land), lab = paths.length > 1 ? ` ${n + 1} (ab ${Math.round(pts[0][2]).toLocaleString("de-DE")} m)` : "";
         routes.push({ name: "Aufstieg" + lab, kind: "up", pts });
         if (!(c.downLines && c.downLines.length)) routes.push({ name: "Abfahrt über die Aufstiegsroute" + lab, kind: "down", pts: reverse(pts), mirror: true });
       });
       if (c.downLines && c.downLines.length) {
         const d = routesTo(c.downLines.concat(c.lines), dem, { peak: c.peak });
-        if (d.length) routes.push({ name: "Abfahrt", kind: "down", pts: reverse(analyse(d[0], dem)) });
+        if (d.length) routes.push({ name: "Abfahrt", kind: "down", pts: reverse(analyse(d[0], dem, land)) });
       }
     }
     const lic = c.src.startsWith("swiss") ? ["swisstopo Skitourenrouten", "https://map.geo.admin.ch/?layers=ch.swisstopo-karto.skitouren", "© swisstopo"]
                                    : ["OpenStreetMap", c.url, "© OpenStreetMap-Mitwirkende (ODbL)"];
-    return finish({ peak: c.peakName || c.label, source: lic[0], sourceUrl: lic[1] || c.sac, license: lic[2], routes }, progress);
+    return finish({ peak: c.peakName || c.label, source: lic[0], sourceUrl: lic[1] || c.sac, license: lic[2], land: !!land, routes }, progress);
   }
 
-  root.WSTour = { searchPlaces, searchSwiss, routesNear, fromCandidate, fromGPX, parseGPX, regionAt, loadRegions, loadDEM, analyse, routesTo, resample, hav, decodePNG, UA_NOTE };
+  root.WSTour = { loadLand, Land, rings, terrain, searchPlaces, searchSwiss, routesNear, fromCandidate, fromGPX, parseGPX, regionAt, loadRegions, loadDEM, analyse, routesTo, resample, hav, decodePNG, UA_NOTE };
 })(window);

@@ -355,6 +355,9 @@ function renderList() {
       <table class="facts"><tr><td>Hangneigung</td><td><span class="slope c${slopeClass(s.slope) || 30}">${s.slope}°</span> ${s.where === "spot" ? "an der Spur" : "über der Spur"}</td></tr><tr><td>Exposition</td><td>${esc(s.sectorName)}</td></tr><tr><td>Bezug</td><td>${esc(s.problems.join(", "))}</td></tr><tr><td>Gefahrenstufe</td><td>${spotInfo(s).ratings.map(r => `<span class="lvl sm l${r.level}">${r.level}</span>`).join(" ") || "–"}</td></tr></table></div></button>`).join("");
   const steep = S.res.flags.filter(f => f.steep).length;
   h += `<p class="muted">Steiler als 30° (an oder über der Spur, ohne Bezug zum Lagebericht): auf etwa ${L.fmtM(steep * 15)} der Route, auf der Karte in den Farben der Hangneigung (gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°).</p>`;
+  const forest = r.pts.filter(q => q[F.forest] === 1).length;
+  h += t.land ? `<p class="muted">Im Wald (laut OpenStreetMap) zählt die Steilheit an der Spur nicht, auf Forstwegen zählt die Steigung des Wegs. Offene Hänge über dem Wald zählen weiter. Wald auf dieser Route: etwa ${L.fmtM(forest * 15)}. Lichter Wald, Schneisen und Lichtungen fehlen in den Daten oft und schützen kaum.</p>`
+    : `<p class="muted">Für diese Tour fehlen Wald und Forstwege. Steilheit im Wald und an Forstwegen wird wie offenes Gelände angezeigt. Die Tour neu suchen, um sie mit Wald auszuwerten.</p>`;
   $("#list").innerHTML = h;
   document.querySelectorAll(".spot").forEach(b => b.onclick = () => { show("map", true); whenMap(() => gotoSpot(S.res.spots[+b.dataset.i], false)); });
 }
@@ -420,11 +423,14 @@ function ensureMap() {
     map.addSource("route", { type: "geojson", data: empty() });
     map.addSource("steep", { type: "geojson", data: empty() });
     map.addSource("crit", { type: "geojson", data: empty() });
+    map.addSource("forest", { type: "geojson", data: empty() });
     // Stellen mit Bezug zum Lagebericht: dunkles Band unter der Linie; Steilheit: Hangneigungsfarben 30/35/40/45°
     map.addLayer({ id: "route-case", type: "line", source: "route", paint: { "line-color": "#fff", "line-width": 7 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit-halo", type: "line", source: "crit", paint: { "line-color": "#fff", "line-width": 17 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "crit", type: "line", source: "crit", paint: { "line-color": "#1d1b18", "line-width": 13 }, layout: { "line-cap": "round", "line-join": "round" } });
     map.addLayer({ id: "route", type: "line", source: "route", paint: { "line-color": "#2f6fa8", "line-width": 4 }, layout: { "line-cap": "round", "line-join": "round" } });
+    // Im Wald: grün gestrichelt über der Route; Steilheit an der Spur zählt dort nicht (offene Hänge darüber schon)
+    map.addLayer({ id: "forest", type: "line", source: "forest", paint: { "line-color": "#3f6b3a", "line-width": 4, "line-dasharray": [1.5, 1] }, layout: { "line-join": "round" } });
     map.addLayer({ id: "steep", type: "line", source: "steep", paint: { "line-color": ["match", ["get", "c"], 45, "#8e3a8c", 40, "#e2231a", 35, "#f39200", "#f4d81c"], "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
     // Antippen des dunklen Bands (großzügige Trefferfläche) öffnet die Infokarte der Stelle
     map.on("click", e => {
@@ -506,7 +512,7 @@ function spotCard(s, auto) {
 }
 
 function classRuns() {
-  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(Math.max(q[F.slope], q[F.slopeA])));
+  const out = [], p = S.route.pts, cls = p.map(q => slopeClass(L.maxSlope(q)));
   let cur = null, c0 = 0;
   for (let i = 0; i < p.length; i++) {
     const c = cls[i], xy = [p[i][0], p[i][1]];
@@ -532,6 +538,7 @@ function drawRoute() {
   const map = S.map, p = S.route.pts;
   map.getSource("route").setData(line(p.map(q => [q[0], q[1]])));
   map.getSource("steep").setData(classRuns());
+  map.getSource("forest").setData(runs(i => p[i][F.forest] === 1));
   const crit = new Set(); S.res.spots.forEach(s => { for (let i = s.i0; i <= s.i1; i++) crit.add(i); });
   map.getSource("crit").setData(runs(i => crit.has(i)));
   map.setLayoutProperty("ch30", "visibility", S.regionKey === "Schweiz" && store.get("ch30", true) ? "visible" : "none");
@@ -560,7 +567,9 @@ function fitAll() {
   const map = S.map, p = S.route.pts, detail = S.mapMode === "detail";
   const b = p.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [180, 90, -180, -90]);
   const hudH = coverH();
-  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: detail ? 70 : 90, bottom: Math.max(detail ? 90 : 140, hudH + (detail ? 30 : 60)), left: 40, right: 70 }, pitch: detail ? 0 : 45, bearing: detail ? 0 : brg(p[0], p[p.length - 1]), duration: 800 });
+  // Fly-over-Übersicht immer vom Tal zum Gipfel hin: Bei einer Abfahrt würde der Blick vom Gipfel aus den Hang dahinter verdecken
+  map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: detail ? 70 : 90, bottom: Math.max(detail ? 90 : 140, hudH + (detail ? 30 : 60)), left: 40, right: 70 }, pitch: detail ? 0 : 45,
+    bearing: detail ? 0 : S.route.kind === "down" ? brg(p[p.length - 1], p[0]) : brg(p[0], p[p.length - 1]), duration: 800 });
   // fitBounds rechnet ohne Gelände. Danach nachmessen und die Karte so schieben (oder weiter herauszoomen),
   // dass die ganze Route, vor allem der Start, zwischen Legende und Steuerleiste sichtbar ist.
   const seq = FO.fitSeq = (FO.fitSeq || 0) + 1;
@@ -607,12 +616,55 @@ function camera(dt) {
   updRead();
   // Während einer Geste oder wenn die Kamera losgelöst ist, bewegt der Flug die Karte nicht
   if (FO.touch || !FO.follow) return;
-  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt nur Position und Blickrichtung
+  // Zoom und Neigung bestimmt der Nutzer (Pinch, +/-), der Flug setzt Position und Blickrichtung. Nur wenn das
+  // Gelände die Sicht verdeckt (bergab), stellt autoPitch die Kamera vorübergehend steiler.
   // Bildausschnitt weich nachführen: wenn die Infokarte auf- oder zugeht, gleitet die Position mit statt zu springen
   S.map.jumpTo({ bearing: FO.bearing });
+  autoPitch(dt);
   const prev = FO.off; aim(c);
   if (prev && FO.off) { const k = Math.min(1, dt * 2.5); FO.off = [prev[0] + (FO.off[0] - prev[0]) * k, prev[1] + (FO.off[1] - prev[1]) * k]; }
   S.map.jumpTo({ center: FO.off ? [c[0] + FO.off[0], c[1] + FO.off[1]] : [c[0], c[1]] });
+}
+// Bergab schaut die Kamera von oberhalb über die Geländekante. Bei flachem Blick (große Neigung) verdeckt
+// der Hang hinter der eigenen Position dann die Spur, etwa am Schafreuter-Gipfel: Die Abfahrt bleibt unsichtbar.
+// Darum alle 0,3 s prüfen, ob die Sichtlinie zur Position und zur Spur der nächsten 400 m frei ist, und die
+// Kamera sonst steiler stellen (höchstens bis 35°). Ist die Sicht wieder frei, geht sie zurück auf die Neigung des Nutzers.
+const FOV = 36.87 * Math.PI / 180; // Standard-Blickwinkel von MapLibre
+function sightClear(pitch) {
+  const map = S.map, cv = map.getCanvas(), m = map.getCenter(), lat = m.lat * Math.PI / 180;
+  const mpp = 40075016.686 * Math.cos(lat) / (512 * 2 ** map.getZoom());
+  const d = 0.5 / Math.tan(FOV / 2) * cv.clientHeight * mpp, p = pitch * Math.PI / 180, b = FO.bearing * Math.PI / 180;
+  const ex = map.getTerrain() ? map.getTerrain().exaggeration || 1 : 1;
+  // Kameraposition: hinter der Position, gegen die Blickrichtung; Höhen relativ zur Kartenmitte (wie queryTerrainElevation)
+  const back = d * Math.sin(p), camH = d * Math.cos(p);
+  // Drehpunkt der Kamera ist die Kartenmitte (aim() schiebt sie etwas vor die eigene Position)
+  const cam = [m.lng - Math.sin(b) * back / (111320 * Math.cos(lat)), m.lat - Math.cos(b) * back / 111320];
+  const hCam = (map.queryTerrainElevation(m) || 0) + camH;
+  for (const ds of [0, 60, 150, 250, 400]) {
+    if (FO.s + ds > total()) break;
+    const q = at(FO.s + ds), hq = map.queryTerrainElevation([q[0], q[1]]);
+    if (hq == null) continue;
+    for (let k = 1; k < 12; k++) {
+      const f = k / 12, x = cam[0] + (q[0] - cam[0]) * f, y = cam[1] + (q[1] - cam[1]) * f;
+      const ht = map.queryTerrainElevation([x, y]); if (ht == null) continue;
+      if (ht > hCam + (hq - hCam) * f - 12 * ex) return false;
+    }
+  }
+  return true;
+}
+function autoPitch(dt) {
+  if (!S.map.getTerrain()) { FO.autoP = null; return; }
+  const user = FO.pitch;
+  FO.chk = (FO.chk || 0) - dt;
+  if (FO.chk <= 0 || FO.autoP == null) {
+    FO.chk = 0.3;
+    let p = user; while (p > 35 && !sightClear(p)) p -= 5;
+    FO.want = Math.max(35, p);
+  }
+  if (FO.autoP == null) FO.autoP = S.map.getPitch();
+  const k = Math.min(1, dt * 1.5);
+  FO.autoP += (FO.want - FO.autoP) * k;
+  if (Math.abs(FO.autoP - S.map.getPitch()) > 0.05) S.map.jumpTo({ pitch: FO.autoP });
 }
 // Mit Gelände liegt die Kartenmitte nicht genau auf dem Punkt im Hang, bei starker Neigung kann die
 // eigene Position dadurch aus dem Bild rutschen. aim() verschiebt die Kartenmitte, bis die Position
@@ -643,7 +695,10 @@ function endTouch() {
   if (!FO.touch) return;
   FO.touch = false;
   if (!S.map || !mapReady) return;
-  FO.zoom = S.map.getZoom(); FO.pitch = S.map.getPitch();
+  FO.zoom = S.map.getZoom();
+  // Neigung des Nutzers merken, aber nicht die, die autoPitch gerade selbst eingestellt hat
+  const pi = S.map.getPitch(); if (FO.autoP == null || Math.abs(pi - FO.autoP) > 0.5) FO.pitch = pi;
+  FO.autoP = null;
   // Verschieben mit einem Finger (oder der Maus) löst die Kamera von der Route; Zoomen mit zwei Fingern nicht
   if (FO.follow && FO.dragged && !FO.multi) {
     const c = at(FO.s), pt = S.map.project([c[0], c[1]]), cv = S.map.getCanvas();
@@ -677,6 +732,8 @@ function play() {
   const c = at(FO.s);
   // Nur aus der Übersicht heranzoomen; wer schon nah dran ist, behält Zoom und Neigung
   const close = S.map.getZoom() >= 13;
+  if (close && (FO.autoP == null || Math.abs(S.map.getPitch() - FO.autoP) > 0.5)) FO.pitch = S.map.getPitch();
+  FO.autoP = null;
   const z = close ? S.map.getZoom() : FO.zoom, pi = close ? S.map.getPitch() : FO.pitch, be = brg(c, at(FO.s + 350));
   // Anflug selbst steuern (statt easeTo): In jedem Bild wird die Position neu ins Bild gerechnet,
   // so bleibt der Startpunkt während des Heranzoomens sichtbar.
@@ -739,8 +796,9 @@ function routeStats(r) {
     // Höhenmeter mit 10 m Schwelle, damit Rauschen im Geländemodell nicht mitzählt
     if (d >= 10) { gain += d; ref = q[F.ele]; } else if (d <= -10) { loss -= d; ref = q[F.ele]; }
     if (q[F.ele] > hi[F.ele]) hi = q; if (q[F.ele] < lo[F.ele]) lo = q;
-    if (q[F.slope] > p[st][F.slope]) st = i;
-    if (q[F.slope] > L.STEEP && i) steepM += q[F.dist] - p[i - 1][F.dist];
+    // Steilheit an der Spur wie in der Auswertung: im Wald zählt sie nicht, auf Forstwegen die Steigung des Wegs
+    if (L.spotSlope(q) > L.spotSlope(p[st])) st = i;
+    if (L.spotSlope(q) > L.STEEP && i) steepM += q[F.dist] - p[i - 1][F.dist];
   }
   const len = p[n - 1][F.dist], up = r.kind === "up";
   // Richtzeit Aufstieg: Angabe von swisstopo, sonst Faustformel (400 Hm bzw. 4 km pro Stunde, der kleinere Wert halb dazu)
@@ -753,9 +811,9 @@ function routeStats(r) {
   const sec = L.sector(p[st][F.aspect]);
   // Hauptexposition: Anteile der Strecke in Gelände ab 15° (flacher ist die Exposition bedeutungslos)
   const asp = {}; let aspM = 0;
-  for (let i = 1; i < n; i++) if (p[i][F.slope] >= 15) { const k = L.sector(p[i][F.aspect]), d = p[i][F.dist] - p[i - 1][F.dist]; asp[k] = (asp[k] || 0) + d; aspM += d; }
+  for (let i = 1; i < n; i++) if (L.spotSlope(p[i]) >= 15) { const k = L.sector(p[i][F.aspect]), d = p[i][F.dist] - p[i - 1][F.dist]; asp[k] = (asp[k] || 0) + d; aspM += d; }
   const main = Object.entries(asp).sort((a, b) => b[1] - a[1]).filter((x, i) => i === 0 || x[1] / aspM >= 0.2).slice(0, 2).map(x => L.SECTOR_NAME[x[0]]);
-  return { gain, loss, len, hi: hi[F.ele], lo: lo[F.ele], up, time, timeSrc, steep: { slope: Math.round(p[st][F.slope]), sector: L.SECTOR_NAME[sec], ele: p[st][F.ele], dist: p[st][F.dist] }, steepM, main, aspM };
+  return { gain, loss, len, hi: hi[F.ele], lo: lo[F.ele], up, time, timeSrc, steep: { slope: Math.round(L.spotSlope(p[st])), sector: L.SECTOR_NAME[sec], ele: p[st][F.ele], dist: p[st][F.dist] }, steepM, main, aspM };
 }
 // Gefahrenstufen, die den Höhenbereich der Route betreffen (statt einer eigenen Ampel: die offiziellen EAWS-Farben)
 function tourRatings(st) {
@@ -780,7 +838,7 @@ function profileSVG(r) {
   const pts = p.map(q => `${x(q[F.dist]).toFixed(1)},${y(q[F.ele]).toFixed(1)}`);
   const COL = { 30: "#f4d81c", 35: "#f39200", 40: "#e2231a", 45: "#8e3a8c" };
   let seg = "";
-  for (let i = 1; i < p.length; i++) { const c = slopeClass(Math.max(p[i][F.slope], p[i][F.slopeA])); if (c) seg += `<line x1="${pts[i - 1].split(",")[0]}" y1="${pts[i - 1].split(",")[1]}" x2="${pts[i].split(",")[0]}" y2="${pts[i].split(",")[1]}" stroke="${COL[c]}" stroke-width="4" stroke-linecap="round"/>`; }
+  for (let i = 1; i < p.length; i++) { const c = slopeClass(L.maxSlope(p[i])); if (c) seg += `<line x1="${pts[i - 1].split(",")[0]}" y1="${pts[i - 1].split(",")[1]}" x2="${pts[i].split(",")[0]}" y2="${pts[i].split(",")[1]}" stroke="${COL[c]}" stroke-width="4" stroke-linecap="round"/>`; }
   const crit = S.res.spots.map(s => `<rect x="${x(s.from).toFixed(1)}" y="${H - bot + 3}" width="${Math.max(3, x(s.to) - x(s.from)).toFixed(1)}" height="6" fill="#1d1b18"/><text x="${((x(s.from) + x(s.to)) / 2).toFixed(1)}" y="${H - 2}" text-anchor="middle" font-size="9" font-weight="700" fill="#1d1b18">${s.nr}</text>`).join("");
   const fmt = v => Math.round(v).toLocaleString("de-DE");
   return `<svg class="prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Höhenprofil von ${fmt(p[0][F.ele])} bis ${fmt(p[p.length - 1][F.ele])} m über ${kmf(len)} km">
@@ -822,7 +880,7 @@ function renderSheet() {
     <tr><td>Höhen</td><td>${L.fmtM(st.lo)} bis ${L.fmtM(st.hi)}${official ? ` · Gipfel ${L.fmtM(+official.replace(/\D/g, ""))}` : ""}</td></tr>
     <tr><td>${st.up ? "Aufstieg" : "Abfahrt"}</td><td>${L.fmtM(st.up ? st.gain : st.loss).replace(" m", " Hm")} auf ${kmf(st.len)} km${st.up && st.loss > 30 ? `, dazwischen ${L.fmtM(st.loss).replace(" m", " Hm")} abwärts` : ""}</td></tr>
     <tr><td>Hauptexposition</td><td>${st.main.length ? esc(st.main.join(" und ")) : "–"} <span class="muted">(Gelände ab 15°, ${L.fmtM(Math.round(st.aspM / 10) * 10)})</span></td></tr>
-    <tr><td>Steilste Stelle</td><td>${st.steep.slope}° bei km ${kmf(st.steep.dist)}, ${esc(st.steep.sector)}, ${L.fmtM(st.steep.ele)}</td></tr>
+    <tr><td>Steilste Stelle</td><td>${st.steep.slope}° ${S.tour.land ? "außerhalb des Waldes, " : ""}bei km ${kmf(st.steep.dist)}, ${esc(st.steep.sector)}, ${L.fmtM(st.steep.ele)}</td></tr>
     ${tl ? `<tr><td>Waldgrenze</td><td>${st.hi < tl ? "Route bleibt unter" : st.lo >= tl ? "Route ganz über" : "Route quert"} ca. ${L.fmtM(tl)} <span class="muted">(angenommen)</span></td></tr>` : ""}
     <tr><td>Schwierigkeit</td><td>${r.diff ? esc(r.diff) : `<span class="muted">nicht in den Tourdaten</span>`}</td></tr>
     ${st.up ? `<tr><td>Dauer</td><td>${esc(st.time)} <span class="muted">(${esc(st.timeSrc)})</span></td></tr>` : ""}

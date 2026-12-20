@@ -89,23 +89,36 @@ def resample(path,step=15):
         carry=d-(t-step)
     if out[-1]!=path[-1]: out.append(path[-1])
     return out
-def above(dem,lon,lat,maxd=150):
-    """Steilstes Gelände direkt oberhalb: dem Gefälle bergauf folgen (bis 150 m)."""
-    best=(dem.samp(dem.slope,lon,lat),dem.near(dem.aspect,lon,lat),dem.ele(lon,lat),0)
-    mlat=111320; mlon=111320*math.cos(math.radians(lat)); d=0; x,y=lon,lat
-    while d<maxd:
+def above(dem,lon,lat,land=None,on_road=False):
+    """Steilstes offenes Gelände direkt oberhalb: dem Gefälle bergauf folgen.
+    Waldzellen zählen nicht, der Weg durch den Wald wird aber weiterverfolgt (bis 300 m),
+    im Freien höchstens 150 m. Entspricht above() in tour.js."""
+    start_open=not on_road and not (land and land.forest(lon,lat))
+    best=(dem.samp(dem.slope,lon,lat) if start_open else 0,dem.near(dem.aspect,lon,lat),dem.ele(lon,lat),0)
+    mlat=111320; mlon=111320*math.cos(math.radians(lat)); d=0; opn=0; x,y=lon,lat
+    while opn<150 and d<300:
         gx=dem.samp(dem.dzdx,x,y); gy=-dem.samp(dem.dzdy,x,y)  # north positive
         n=math.hypot(gx,gy)
         if n<0.05: break  # flach: kein Hang darüber
         x+=gx/n*10/mlon; y+=gy/n*10/mlat; d+=10
+        if land and land.forest(x,y): continue
+        opn+=10
         sl=dem.samp(dem.slope,x,y)
         if sl>best[0]: best=(sl,dem.near(dem.aspect,x,y),dem.ele(x,y),d)
     return best
-def analyse(path,dem):
-    pts=resample(path); out=[]; dist=0
+def analyse(path,dem,land=None):
+    """Felder: lon, lat, ele, dist, slope, aspect, slopeAbove, aspectAbove, eleAbove, distAbove, forest, road.
+    Auf einem Weg ist slope die Steigung des Wegs (über ±30 m), nicht die Flanke, die er quert."""
+    pts=resample(path); n=len(pts); out=[]
+    ele=[dem.ele(lon,lat) for lon,lat in pts]
+    dist=[0]
+    for i in range(1,n): dist.append(dist[-1]+hav(pts[i-1],pts[i]))
     for i,(lon,lat) in enumerate(pts):
-        if i: dist+=hav(pts[i-1],pts[i])
-        e=dem.ele(lon,lat); s=dem.samp(dem.slope,lon,lat); a=dem.near(dem.aspect,lon,lat)
-        sa,aa,ea,da=above(dem,lon,lat)
-        out.append([round(lon,6),round(lat,6),round(e),round(dist),round(float(s),1),round(float(a)),round(float(sa),1),round(float(aa)),round(float(ea)),round(da)])
+        forest=int(bool(land and land.forest(lon,lat))); road=int(bool(land and land.road(lon,lat)))
+        s=dem.samp(dem.slope,lon,lat); a=dem.near(dem.aspect,lon,lat)
+        if road:
+            i0,i1=max(0,i-2),min(n-1,i+2)
+            s=math.degrees(math.atan(abs(ele[i1]-ele[i0])/(dist[i1]-dist[i0]))) if dist[i1]>dist[i0] else 0
+        sa,aa,ea,da=above(dem,lon,lat,land,road)
+        out.append([round(lon,6),round(lat,6),round(ele[i]),round(dist[i]),round(float(s),1),round(float(a)),round(float(sa),1),round(float(aa)),round(float(ea)),round(da),forest,road])
     return out
