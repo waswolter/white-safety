@@ -1,0 +1,28 @@
+name: Prüfsatz
+# Jede Änderung an der App gegen die bekannten Touren prüfen (pruefsatz/README.md).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      neu_rechnen:
+        description: "Routen mit tour.js neu rechnen (Netz: Gelände, swisstopo, OpenStreetMap)"
+        type: boolean
+        default: false
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Bei Änderungen an der Geländeauswertung die Routen neu rechnen, sonst die gespeicherten Punkte nehmen
+      - id: geaendert
+        run: |
+          if [ "${{ inputs.neu_rechnen }}" = "true" ]; then echo "neu=ja" >> "$GITHUB_OUTPUT"; exit 0; fi
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null && git diff --name-only "$base" HEAD | grep -qE '^(tour\.js|pruefsatz/(bauen|umgebung|osm)\.mjs|pruefsatz/touren\.json)$'; then echo "neu=ja" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.geaendert.outputs.neu == 'ja'
+        run: node pruefsatz/bauen.mjs
+      - run: node pruefsatz/pruefen.mjs --md "$GITHUB_STEP_SUMMARY"

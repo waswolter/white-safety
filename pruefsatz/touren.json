@@ -1,0 +1,272 @@
+{
+ "touren": [
+  {
+   "id": "scheinbergspitze",
+   "name": "Scheinbergspitze",
+   "quelle": {
+    "typ": "osm",
+    "relation": 15951134,
+    "name": "Scheinbergspitze (1926 m)"
+   },
+   "ausgangspunkt": "Parkplatz westlich Linderhof / Sägertal (Graswangtal)",
+   "erwartet": [
+    {
+     "name": "Gipfelhang, steil zu Fuß",
+     "route": "Aufstieg",
+     "hoehe": [
+      1750,
+      1926
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "Outdoor-Magazin: „Auf den Gipfel geht es steil zu Fuß“; hoehenrausch.de: Steilstufen im Gipfelbereich",
+      "url": "https://www.outdoor-magazin.com/wanderwege/die-top-skitouren-in-den-bayerischen-alpen"
+     }
+    },
+    {
+     "name": "Aufstieg durch den Wald zur Ostschulter",
+     "route": "Aufstieg",
+     "hoehe": [
+      970,
+      1500
+     ],
+     "steil": false,
+     "status": "quelle",
+     "quelle": {
+      "text": "hoehenrausch.de: Aufstieg durch den Wald, Abfahrt durch lichten Wald",
+      "url": "https://www.hoehenrausch.de/berge/scheinbergspitze/skitour/"
+     }
+    }
+   ]
+  },
+  {
+   "id": "schafreuter",
+   "name": "Schafreuter",
+   "quelle": {
+    "typ": "osm",
+    "relation": 12479207,
+    "name": "Schafreuter (2102 m)"
+   },
+   "ausgangspunkt": "Hinterriß, Moosenalm / Reitsteig",
+   "erwartet": [
+    {
+     "name": "Forstweg Reitsteig im Wald",
+     "route": "Aufstieg",
+     "hoehe": [
+      860,
+      1300
+     ],
+     "steil": false,
+     "status": "quelle",
+     "quelle": {
+      "text": "summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen",
+      "url": "https://www.summitpost.org/schafreiter/838978"
+     },
+     "bekannt": "Hang über der Spur am Parkplatz Hinterriß (ca. 35° West, 30–40 m oberhalb, ohne Wald in OpenStreetMap); Ben prüft, ob das ein echter Hang ist"
+    },
+    {
+     "name": "Kar unter dem Kälbereck, steile Spur in Spitzkehren bis ca. 1750 m",
+     "route": "Aufstieg",
+     "hoehe": [
+      1600,
+      1800
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "Bergzeit-Magazin: im Kar unter dem Kälbereck oft steile Spur, Spitzkehren bis ca. 1750 m",
+      "url": "https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/"
+     }
+    },
+    {
+     "name": "Gipfelgrat, beidseitig steil",
+     "route": "Aufstieg",
+     "hoehe": [
+      2050,
+      2102
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "Bergzeit-Magazin: Gipfelgrat fällt beidseitig steil ab, letzte Meter meist zu Fuß",
+      "url": "https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/"
+     },
+     "bekannt": "die OSM-Route endet ca. 200 m vor dem Gipfel (Skidepot am Vorgipfel), der Gipfelgrat wird nicht ausgewertet"
+    }
+   ]
+  },
+  {
+   "id": "cotschen",
+   "name": "Piz Cotschen",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Cotschen",
+    "ids": [
+     "8f1a72c1-8f26-4fc5-a0bd-635bf9ab71f6"
+    ]
+   },
+   "eingebaut": "cotschen-ardez",
+   "ausgangspunkt": "Ardez / Bos-cha",
+   "erwartet": [
+    {
+     "name": "Schlussanstieg über den Südostgrat zum Wintergipfel",
+     "route": "Bos-cha",
+     "hoehe": [
+      2620,
+      2972
+     ],
+     "steil": true,
+     "expo": [
+      "SO",
+      "S",
+      "O"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "graubuenden.ch: Schlussanstieg über den Südostgrat zum Wintergipfel (2972 m); README der App: 2620–2870 m 30–45°",
+      "url": "https://www.graubuenden.ch/de/touren/ardez-piz-cotschen"
+     }
+    }
+   ]
+  },
+  {
+   "id": "sarsura",
+   "name": "Piz Sarsura",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Sarsura",
+    "ids": [
+     "11c4a84d-07b4-4473-a4f3-7e3dc628a3d6",
+     "74080a93-bb5d-4884-8cbc-6cbbc8f4bd7b",
+     "f3913d7d-76ac-41df-a70e-7bed6822a75e",
+     "83a3a26d-d442-47ed-af36-93ed4de1d675",
+     "096fc0d3-6430-46b7-a180-8983d1cd174c"
+    ]
+   },
+   "ausgangspunkt": "offen: welche Sattelüberschreitung?",
+   "fehlt": "Welche Überschreitung (Fuorcla Sarsura / Fuorcla Barlas-ch, Auf- und Abstieg) und wo die Schlüsselstellen liegen, sagt keine offene Quelle; Ben fragen.",
+   "erwartet": []
+  },
+  {
+   "id": "salet",
+   "name": "Piz Salèt",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Salèt",
+    "ids": [
+     "34f7d3ee-fb71-4590-b5a4-fce5dd5e6ee9",
+     "0a4fc75f-7cb6-48f5-96c6-4b7ccb541fe8"
+    ]
+   },
+   "ausgangspunkt": "offen: Tschlin oder Samnaun?",
+   "fehlt": "Keine offene Quelle mit Schlüsselstellen gefunden; Ben fragen.",
+   "erwartet": []
+  },
+  {
+   "id": "sesvenna",
+   "name": "Piz Sesvenna",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Sesvenna",
+    "ids": [
+     "dcb45d6c-5dad-448b-9a4b-867eb23aabe2",
+     "e4683664-c593-41b4-ba83-0c6a28c7e6b4",
+     "2f4e5ba5-db17-4057-9c83-301a643cfe48",
+     "d9c7a977-683d-4a54-831c-bc62deacd7e5"
+    ]
+   },
+   "ausgangspunkt": "S-charl",
+   "erwartet": [
+    {
+     "name": "Steilhang schräg ins obere Becken des Sesvennagletschers",
+     "route": "Von S-charl",
+     "hoehe": [
+      2800,
+      3000
+     ],
+     "steil": true,
+     "expo": [
+      "N",
+      "NO",
+      "NW"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "graubuenden.ch / engadin.com: von der Fuorcla Sesvenna ins untere Becken, dann schräg über einen Steilhang ins obere Gletscherbecken",
+      "url": "https://www.graubuenden.ch/de/touren/piz-sesvenna-ab-s-charl"
+     }
+    },
+    {
+     "name": "Blockgrat zum Gipfel (Skidepot bei P. 3079)",
+     "route": "Von S-charl",
+     "hoehe": [
+      3080,
+      3204
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "graubuenden.ch: Skidepot bei den Felsen westlich der Scharte P. 3079, je nach Verhältnissen mit Steigeisen über den Blockgrat",
+      "url": "https://www.graubuenden.ch/de/touren/piz-sesvenna-ab-s-charl"
+     }
+    }
+   ]
+  },
+  {
+   "id": "schoentalspitze",
+   "name": "Schöntalspitze",
+   "quelle": {
+    "typ": "osm",
+    "relation": 20114298,
+    "name": "Schöntalspitze (3002 m)"
+   },
+   "ausgangspunkt": "Lüsens (Sellrain) durch das Schöntal",
+   "erwartet": [
+    {
+     "name": "Gipfelanstieg über den steilen Nordosthang in Spitzkehren",
+     "route": "Aufstieg",
+     "hoehe": [
+      2800,
+      3002
+     ],
+     "steil": true,
+     "expo": [
+      "NO",
+      "N",
+      "O"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "almenrausch.at: Gipfelanstieg über den steilen Nordosthang in vielen Spitzkehren",
+      "url": "https://www.almenrausch.at/touren/detail/schoentalspitze-3002m-von-luesens/"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hoher-riffler",
+   "name": "Hoher Riffler",
+   "quelle": null,
+   "ausgangspunkt": "Tuxer Fernerhaus (Gletscherbahn Hintertux)",
+   "fehlt": "Keine Skitour-Linie in OpenStreetMap; GPX von Ben oder Camptocamp-Route nötig.",
+   "erwartet": []
+  },
+  {
+   "id": "torhelm",
+   "name": "Torhelm",
+   "quelle": null,
+   "ausgangspunkt": "Gerlos",
+   "fehlt": "Gipfel und Skitour-Linie in OpenStreetMap nicht gefunden; GPX von Ben oder Camptocamp-Route nötig.",
+   "erwartet": []
+  },
+  {
+   "id": "rastkogel",
+   "name": "Rastkogel",
+   "quelle": null,
+   "ausgangspunkt": "offen: Hochfügen oder Tux?",
+   "fehlt": "Keine Skitour-Linie in OpenStreetMap; GPX von Ben oder Camptocamp-Route nötig.",
+   "erwartet": []
+  }
+ ]
+}

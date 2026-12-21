@@ -17,6 +17,7 @@ Handy-Web-App für die Tourenplanung: Lagebericht für Bayern, Österreich, Süd
 | `data.json` | Rückfall-Stand, falls die Warndienste nicht erreichbar sind; bei Bedarf von Hand per GitHub Action (`.github/workflows/lagebericht.yml`) |
 | `manifest.webmanifest`, `sw.js`, Icons | Installierbare App (PWA): Offline-Speicher für App, Lagebericht und angesehene Kartenkacheln |
 | `vendor/` | MapLibre GL 4.7.1 (BSD-3), lokal, damit die Karte auch offline startet |
+| `pruefsatz/` | Prüfsatz mit zehn bekannten Touren: erwartete Schlüsselstellen mit Quelle, Test bei jedem Push (`pruefsatz/README.md`) |
 | `scripts/` | `fetch_bulletins.py` (Lagebericht), `process.py` und `build.py` (Routen und Gelände auswerten), `land.py` und `update_land.py` (Wald und Wege aus OpenStreetMap) |
 
 ## Hangneigung an der Spur
