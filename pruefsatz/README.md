@@ -21,7 +21,7 @@ Ergebnis je Stelle: ✓ wie erwartet, ✗ neue Abweichung (Lauf wird rot), ! bek
 ```
 node pruefsatz/pruefen.mjs                 # prüfen, ohne Netz (gespeicherte Punkte)
 node pruefsatz/pruefen.mjs --md datei.md   # zusätzlich als Markdown
-node pruefsatz/bauen.mjs [tour-id]         # Routen mit tour.js neu rechnen (braucht Netz)
+node pruefsatz/bauen.mjs [tour-id]         # Routen mit tour.js neu rechnen (braucht Netz; hinter einem Proxy mit NODE_USE_ENV_PROXY=1)
 ```
 
 `bauen.mjs` lädt `logic.js` und `tour.js` unverändert in Node (`umgebung.mjs` bildet nur Canvas und `regions.json` nach). Wald und Wege holt es über die OpenStreetMap-API statt Overpass (`osm.mjs`), damit der Lauf nicht an überlasteten Overpass-Servern scheitert. Die Punkte landen in `punkte/`. Ändert ein Pull Request `tour.js`, rechnet GitHub sie neu.
@@ -30,7 +30,7 @@ node pruefsatz/bauen.mjs [tour-id]         # Routen mit tour.js neu rechnen (bra
 
 In `touren.json` je Tour:
 
-- `quelle`: woher die Route kommt: `{"typ":"swisstopo","gipfel":…,"ids":[…]}` (Skitourenrouten swisstopo), `{"typ":"osm","relation":…}` (OpenStreetMap-Relation), `{"typ":"camptocamp","route":…}` (Linie einer camptocamp-Route, CC BY-SA) oder `{"typ":"gpx","datei":"gpx/name.gpx"}` (eigene Spur, Datei in `pruefsatz/gpx/`).
+- `quelle`: woher die Route kommt: `{"typ":"swisstopo","gipfel":…,"ids":[…]}` (Skitourenrouten swisstopo), `{"typ":"osm","relation":…}` (OpenStreetMap-Relation), `{"typ":"camptocamp","route":…}` (Linie einer camptocamp-Route, CC BY-SA) oder `{"typ":"gpx","datei":"gpx/name.gpx"}` (eigene Spur, Datei in `pruefsatz/gpx/`) bzw. `{"typ":"gpx","url":…}` (fremde Spur, wird beim Bauen geladen statt ins Repo kopiert).
 - `erwartet`: Liste der Stellen mit `route` (Teil des Routennamens), `hoehe` [von, bis], `steil` (true = muss markiert werden, false = darf nicht markiert werden), optional `expo`, dazu `quelle` (Text und Link) und `status` (`quelle` = aus offener Quelle, `ben` = aus eigener Erfahrung).
 
 ## Grenzen

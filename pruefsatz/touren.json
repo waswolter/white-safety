@@ -63,12 +63,12 @@
       1300
      ],
      "steil": false,
-     "status": "quelle",
+     "status": "ben",
      "quelle": {
       "text": "summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen",
       "url": "https://www.summitpost.org/schafreiter/838978"
      },
-     "bekannt": "Hang über der Spur am Parkplatz Hinterriß (ca. 35° West, 30–40 m oberhalb, ohne Wald in OpenStreetMap); Ben prüft, ob das ein echter Hang ist"
+     "bekannt": "Fehlalarm der App (Ben, 21.12.2026): am Parkplatz Hinterriß meldet sie einen Hang über der Spur (ca. 35° West, 30–40 m oberhalb), den es dort so nicht gibt"
     },
     {
      "name": "Kar unter dem Kälbereck, steile Spur in Spitzkehren bis ca. 1750 m",
@@ -83,23 +83,9 @@
       "text": "Bergzeit-Magazin: im Kar unter dem Kälbereck oft steile Spur, Spitzkehren bis ca. 1750 m",
       "url": "https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/"
      }
-    },
-    {
-     "name": "Gipfelgrat, beidseitig steil",
-     "route": "Aufstieg",
-     "hoehe": [
-      2050,
-      2102
-     ],
-     "steil": true,
-     "status": "quelle",
-     "quelle": {
-      "text": "Bergzeit-Magazin: Gipfelgrat fällt beidseitig steil ab, letzte Meter meist zu Fuß",
-      "url": "https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/"
-     },
-     "bekannt": "die OSM-Route endet ca. 200 m vor dem Gipfel (Skidepot am Vorgipfel), der Gipfelgrat wird nicht ausgewertet"
     }
-   ]
+   ],
+   "hinweis": "Die Skitour endet ca. 200 m vor dem Gipfel, der Rest geht zu Fuß (Ben, 21.12.2026). Der Gipfelgrat gehört deshalb nicht zur Auswertung."
   },
   {
    "id": "cotschen",
@@ -335,10 +321,52 @@
   {
    "id": "hoher-riffler",
    "name": "Hoher Riffler",
-   "quelle": null,
+   "quelle": {
+    "typ": "gpx",
+    "url": "https://www.splitboarding.eu/gpx/hoher_riffler.gpx",
+    "seite": "https://www.splitboarding.eu/de/touren/hoher-riffler/"
+   },
    "ausgangspunkt": "Tuxer Fernerhaus (Gletscherbahn Hintertux)",
-   "fehlt": "Keine Skitour-Linie in OpenStreetMap und keine Skitour auf camptocamp; GPX von Ben nötig. Bekannt aus bergsteigen.com: steile Querung im Bereich Schwarzbrunnerkees, dann links der Felsen steil in einen Sattel.",
-   "erwartet": []
+   "erwartet": [
+    {
+     "name": "Steile Querung im Bereich der Reste des Schwarzbrunnerkeeses",
+     "route": "Aufstieg",
+     "hoehe": [
+      2800,
+      3050
+     ],
+     "steil": true,
+     "expo": [
+      "W",
+      "NW",
+      "N"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "bergsteigen.com: im Bereich der Reste des Schwarzbrunnerkeeses einmal recht steil den Hang queren, unter die Westabbrüche; Ausrichtung N, W, NW",
+      "url": "https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/"
+     }
+    },
+    {
+     "name": "Steil links der Felsen in den Sattel",
+     "route": "Aufstieg",
+     "hoehe": [
+      3000,
+      3165
+     ],
+     "steil": true,
+     "expo": [
+      "W",
+      "NW",
+      "N"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "bergsteigen.com: links der Felsen steil in einen Sattel; hdsports.org: vom Sattel die letzten rund 70 Hm sanft zum Gipfel",
+      "url": "https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/"
+     }
+    }
+   ]
   },
   {
    "id": "torhelm",

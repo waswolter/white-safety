@@ -47,9 +47,10 @@ function upDown(pts) {
     return [{ name: "Aufstieg", kind: "up", pts: cut(0, h) }, { name: "Abfahrt", kind: "down", pts: cut(h, pts.length - 1) }];
   return [{ name: "Aufstieg", kind: "up", pts }];
 }
-function gpxCandidate(q) {
-  // wie fromGPX, aber ohne DOMParser: trkpt/rtept per regulärem Ausdruck
-  const t = fs.readFileSync(path.join(DIR, q.datei), "utf8");
+async function gpxCandidate(q) {
+  // wie fromGPX, aber ohne DOMParser: trkpt/rtept per regulärem Ausdruck.
+  // Fremde Spuren werden beim Bauen geladen (url) statt ins Repo kopiert.
+  const t = q.url ? await (await fetch(q.url, { headers: { "User-Agent": "Mozilla/5.0 (white-safety-pruefsatz)" } })).text() : fs.readFileSync(path.join(DIR, q.datei), "utf8");
   const pts = [...t.matchAll(/<(?:trkpt|rtept)\b[^>]*>/g)].map(m => [+(/lon="([^"]+)"/.exec(m[0]) || [])[1], +(/lat="([^"]+)"/.exec(m[0]) || [])[1]]).filter(c => isFinite(c[0]) && isFinite(c[1]));
   return { gpx: pts };
 }
@@ -62,7 +63,7 @@ for (const t of cfg.touren) {
   const q = t.quelle;
   let tour;
   if (q.typ === "gpx" || q.typ === "camptocamp") {
-    const line = q.typ === "gpx" ? gpxCandidate(q).gpx : await c2cLine(q);
+    const line = q.typ === "gpx" ? (await gpxCandidate(q)).gpx : await c2cLine(q);
     // GPX-Weg der App nachbilden (fromGPX ohne DOMParser)
     const b = [180, 90, -180, -90]; for (const p of line) { b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); }
     const { dem, land } = await WSTour.terrain(b);

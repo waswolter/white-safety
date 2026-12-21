@@ -1,6 +1,6 @@
 # Prüfsatz – Ergebnis
 
-Stand: 2026-12-21 · 68 ok, 0 neue Abweichungen, 4 bekannte Abweichungen, 2 offen
+Stand: 2026-12-21 · 72 ok, 0 neue Abweichungen, 2 bekannte Abweichungen, 1 offen
 
 Lage für die Schlüsselstellen: Altschnee in allen Expositionen und Höhen (jede Stelle über 30° zählt).
 
@@ -22,17 +22,15 @@ Lage für die Schlüsselstellen: Altschnee in allen Expositionen und Höhen (jed
 
 | | Stelle | Route | Höhe | erwartet | App | Quelle |
 |---|---|---|---|---|---|---|
-| ! | Forstweg Reitsteig im Wald | Aufstieg | 860–1300 m | nicht kritisch | App markiert 2 Punkte, z. B. 36° auf 862 m (Weg) (bekannt: Hang über der Spur am Parkplatz Hinterriß (ca. 35° West, 30–40 m oberhalb, ohne Wald in OpenStreetMap); Ben prüft, ob das ein echter Hang ist) | [summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen](https://www.summitpost.org/schafreiter/838978) |
+| ! | Forstweg Reitsteig im Wald | Aufstieg | 860–1300 m | nicht kritisch | App markiert 2 Punkte, z. B. 36° auf 862 m (Weg) (bekannt: Fehlalarm der App (Ben, 21.12.2026): am Parkplatz Hinterriß meldet sie einen Hang über der Spur (ca. 35° West, 30–40 m oberhalb), den es dort so nicht gibt) | [summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen](https://www.summitpost.org/schafreiter/838978) |
 | ✓ | Kar unter dem Kälbereck, steile Spur in Spitzkehren bis ca. 1750 m | Aufstieg | 1600–1800 m | steil | markiert: 36° NW darüber auf 1659 m | [Bergzeit-Magazin: im Kar unter dem Kälbereck oft steile Spur, Spitzkehren bis ca. 1750 m](https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/) |
-| ! | Gipfelgrat, beidseitig steil | Aufstieg | 2050–2102 m | steil | App markiert hier nichts (steilste Stelle im Band 23°); die Route endet auf 2061 m (bekannt: die OSM-Route endet ca. 200 m vor dem Gipfel (Skidepot am Vorgipfel), der Gipfelgrat wird nicht ausgewertet) | [Bergzeit-Magazin: Gipfelgrat fällt beidseitig steil ab, letzte Meter meist zu Fuß](https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/) |
 
 ## Schafreuter – eingebaute Tour (routes.json)
 
 | | Stelle | Route | Höhe | erwartet | App | Quelle |
 |---|---|---|---|---|---|---|
-| ! | Forstweg Reitsteig im Wald | Aufstieg | 860–1300 m | nicht kritisch | App markiert 2 Punkte, z. B. 36° auf 863 m (Weg) (bekannt: Hang über der Spur am Parkplatz Hinterriß (ca. 35° West, 30–40 m oberhalb, ohne Wald in OpenStreetMap); Ben prüft, ob das ein echter Hang ist) | [summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen](https://www.summitpost.org/schafreiter/838978) |
+| ! | Forstweg Reitsteig im Wald | Aufstieg | 860–1300 m | nicht kritisch | App markiert 2 Punkte, z. B. 36° auf 863 m (Weg) (bekannt: Fehlalarm der App (Ben, 21.12.2026): am Parkplatz Hinterriß meldet sie einen Hang über der Spur (ca. 35° West, 30–40 m oberhalb), den es dort so nicht gibt) | [summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen](https://www.summitpost.org/schafreiter/838978) |
 | ✓ | Kar unter dem Kälbereck, steile Spur in Spitzkehren bis ca. 1750 m | Aufstieg | 1600–1800 m | steil | markiert: 31° NW Spur auf 1799 m | [Bergzeit-Magazin: im Kar unter dem Kälbereck oft steile Spur, Spitzkehren bis ca. 1750 m](https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/) |
-| ! | Gipfelgrat, beidseitig steil | Aufstieg | 2050–2102 m | steil | App markiert hier nichts (steilste Stelle im Band 24°); die Route endet auf 2061 m (bekannt: die OSM-Route endet ca. 200 m vor dem Gipfel (Skidepot am Vorgipfel), der Gipfelgrat wird nicht ausgewertet) | [Bergzeit-Magazin: Gipfelgrat fällt beidseitig steil ab, letzte Meter meist zu Fuß](https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/) |
 
 ## Piz Cotschen – Auswertung wie neue Tour (tour.js)
 
@@ -81,9 +79,12 @@ Lage für die Schlüsselstellen: Altschnee in allen Expositionen und Höhen (jed
 | ✓ | Steiles Kar in der Nordostseite unter dem Gipfel bis zur Scharte P. 2950 | Aufstieg | 2800–2950 m | steil (NO/N/O) | markiert: 43° NO Spur auf 2923 m | [camptocamp: um 2800 m in ein kleines Kar auf der NO-Seite, dessen steile Hänge bis zur Scharte P. 2950; almenrausch.at: steiler Nordosthang in Spitzkehren](https://www.camptocamp.org/routes/47289) |
 | ✓ | Schöntal, ziemlich steil, ostseitig | Aufstieg | 2000–2550 m | steil (O/NO/SO) | markiert: 54° NO darüber auf 2550 m | [camptocamp: das ziemlich steile Schöntal hinauf (Ostseite), Vorsicht vor Abgängen aus den Wänden darüber](https://www.camptocamp.org/routes/47289) |
 
-## Hoher Riffler – fehlt
+## Hoher Riffler – Auswertung wie neue Tour (tour.js)
 
-? Noch keine Route: Keine Skitour-Linie in OpenStreetMap und keine Skitour auf camptocamp; GPX von Ben nötig. Bekannt aus bergsteigen.com: steile Querung im Bereich Schwarzbrunnerkees, dann links der Felsen steil in einen Sattel.
+| | Stelle | Route | Höhe | erwartet | App | Quelle |
+|---|---|---|---|---|---|---|
+| ✓ | Steile Querung im Bereich der Reste des Schwarzbrunnerkeeses | Aufstieg | 2800–3050 m | steil (W/NW/N) | markiert: 53° NW darüber auf 2919 m | [bergsteigen.com: im Bereich der Reste des Schwarzbrunnerkeeses einmal recht steil den Hang queren, unter die Westabbrüche; Ausrichtung N, W, NW](https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/) |
+| ✓ | Steil links der Felsen in den Sattel | Aufstieg | 3000–3165 m | steil (W/NW/N) | markiert: 42° W darüber auf 3021 m | [bergsteigen.com: links der Felsen steil in einen Sattel; hdsports.org: vom Sattel die letzten rund 70 Hm sanft zum Gipfel](https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/) |
 
 ## Torhelm – Auswertung wie neue Tour (tour.js)
 
