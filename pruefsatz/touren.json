@@ -1,0 +1,455 @@
+{
+ "touren": [
+  {
+   "id": "scheinbergspitze",
+   "name": "Scheinbergspitze",
+   "quelle": {
+    "typ": "osm",
+    "relation": 15951134,
+    "name": "Scheinbergspitze (1926 m)"
+   },
+   "ausgangspunkt": "Parkplatz westlich Linderhof / Sägertal (Graswangtal)",
+   "erwartet": [
+    {
+     "name": "Gipfelhang, steil zu Fuß",
+     "route": "Aufstieg",
+     "hoehe": [
+      1750,
+      1926
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: über die breite Ostschulter bis zum Skidepot (ca. 1850 m), Gipfel zu Fuß über den NO-Grat; Steilheit 30°; Outdoor-Magazin: „Auf den Gipfel geht es steil zu Fuß“",
+      "url": "https://www.camptocamp.org/routes/1091885"
+     },
+     "expo": [
+      "O",
+      "NO",
+      "SO"
+     ]
+    },
+    {
+     "name": "Forstweg in Serpentinen durch den Wald",
+     "route": "Aufstieg",
+     "hoehe": [
+      970,
+      1300
+     ],
+     "steil": false,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: dem Forstweg in Serpentinen bergauf folgen, ggf. durch den Wald abkürzen; bis 1300 m",
+      "url": "https://www.camptocamp.org/routes/1091885"
+     }
+    }
+   ]
+  },
+  {
+   "id": "schafreuter",
+   "name": "Schafreuter",
+   "quelle": {
+    "typ": "osm",
+    "relation": 12479207,
+    "name": "Schafreuter (2102 m)"
+   },
+   "ausgangspunkt": "Hinterriß, Moosenalm / Reitsteig",
+   "erwartet": [
+    {
+     "name": "Forstweg Reitsteig im Wald",
+     "route": "Aufstieg",
+     "hoehe": [
+      860,
+      1300
+     ],
+     "steil": false,
+     "status": "ben",
+     "quelle": {
+      "text": "summitpost.org: Start auf dem Reitsteig; README der App: Forstweg darf nicht als Steilhang zählen",
+      "url": "https://www.summitpost.org/schafreiter/838978"
+     },
+     "bekannt": "Fehlalarm der App (Ben, 21.12.2026): am Parkplatz Hinterriß meldet sie einen Hang über der Spur (ca. 35° West, 30–40 m oberhalb), den es dort so nicht gibt"
+    },
+    {
+     "name": "Kar unter dem Kälbereck, steile Spur in Spitzkehren bis ca. 1750 m",
+     "route": "Aufstieg",
+     "hoehe": [
+      1600,
+      1800
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "Bergzeit-Magazin: im Kar unter dem Kälbereck oft steile Spur, Spitzkehren bis ca. 1750 m",
+      "url": "https://www.bergzeit.de/magazin/skitour-auf-den-schafreuter/"
+     }
+    }
+   ],
+   "hinweis": "Die Skitour endet ca. 200 m vor dem Gipfel, der Rest geht zu Fuß (Ben, 21.12.2026). Der Gipfelgrat gehört deshalb nicht zur Auswertung."
+  },
+  {
+   "id": "cotschen",
+   "name": "Piz Cotschen",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Cotschen",
+    "ids": [
+     "8f1a72c1-8f26-4fc5-a0bd-635bf9ab71f6"
+    ]
+   },
+   "eingebaut": "cotschen-ardez",
+   "ausgangspunkt": "Ardez / Bos-cha",
+   "erwartet": [
+    {
+     "name": "Schlussanstieg über den Südostgrat zum Wintergipfel",
+     "route": "Bos-cha",
+     "hoehe": [
+      2620,
+      2972
+     ],
+     "steil": true,
+     "expo": [
+      "SO",
+      "S",
+      "O"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: über den Südostgrat zum Vorgipfel 2973 m; graubuenden.ch: Schlussanstieg über den Südostgrat; README der App: 2620–2870 m 30–45°",
+      "url": "https://www.camptocamp.org/routes/47702"
+     }
+    }
+   ]
+  },
+  {
+   "id": "sarsura",
+   "name": "Piz Sarsura",
+   "quelle": {
+    "typ": "camptocamp",
+    "route": 409335
+   },
+   "ausgangspunkt": "Brail – Val Barlas-ch – Fuorcla Barlas-ch – Val Sarsura (Überschreitung nach camptocamp, Annahme)",
+   "erwartet": [
+    {
+     "name": "Südhang zur Fuorcla Barlas-ch, zuletzt 35°",
+     "route": [
+      "Aufstieg",
+      "Von Brail"
+     ],
+     "hoehe": [
+      2850,
+      3014
+     ],
+     "steil": true,
+     "expo": [
+      "S",
+      "SO",
+      "SW"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: zur Fuorcla Barlas-ch (3014 m) über einen Südhang, zuletzt steiler (35°)",
+      "url": "https://www.camptocamp.org/routes/409335"
+     }
+    },
+    {
+     "name": "Val Sarsura: wenig Steiles an der Spur, aber große Steilhänge darüber",
+     "route": [
+      "Abfahrt"
+     ],
+     "hoehe": [
+      2000,
+      2700
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: wenig steile Hänge zu queren, aber Auf- und Abstiegstal von großen Steilhängen überragt",
+      "url": "https://www.camptocamp.org/routes/409335"
+     }
+    }
+   ]
+  },
+  {
+   "id": "salet",
+   "name": "Piz Salèt",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Salèt",
+    "ids": [
+     "34f7d3ee-fb71-4590-b5a4-fce5dd5e6ee9",
+     "0a4fc75f-7cb6-48f5-96c6-4b7ccb541fe8"
+    ]
+   },
+   "ausgangspunkt": "Tschlin über Alp Tea Nova (Annahme, bitte bestätigen)",
+   "erwartet": [
+    {
+     "name": "Hänge zur Fuorcletta (2804 m), zuletzt etwas steil",
+     "route": "Von Tschlin",
+     "hoehe": [
+      2650,
+      2804
+     ],
+     "steil": true,
+     "expo": [
+      "S",
+      "SO",
+      "SW"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: zur Fuorcletta über zuletzt etwas steile Hänge",
+      "url": "https://www.camptocamp.org/routes/341436"
+     }
+    },
+    {
+     "name": "Steiler Rücken von der Fuorcletta zur Schulter (ca. 2880 m, Skidepot)",
+     "route": "Von Tschlin",
+     "hoehe": [
+      2804,
+      2890
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: von der Fuorcletta den steilen Grenzrücken Richtung NNO zur flachen Schulter SW des Gipfels, dort meist Skidepot",
+      "url": "https://www.camptocamp.org/routes/341436"
+     }
+    }
+   ]
+  },
+  {
+   "id": "sesvenna",
+   "name": "Piz Sesvenna",
+   "quelle": {
+    "typ": "swisstopo",
+    "gipfel": "Piz Sesvenna",
+    "ids": [
+     "dcb45d6c-5dad-448b-9a4b-867eb23aabe2",
+     "e4683664-c593-41b4-ba83-0c6a28c7e6b4",
+     "2f4e5ba5-db17-4057-9c83-301a643cfe48",
+     "d9c7a977-683d-4a54-831c-bc62deacd7e5"
+    ]
+   },
+   "ausgangspunkt": "S-charl",
+   "erwartet": [
+    {
+     "name": "Steilhang schräg ins obere Becken des Sesvennagletschers",
+     "route": "Von S-charl",
+     "hoehe": [
+      2800,
+      3000
+     ],
+     "steil": true,
+     "expo": [
+      "N",
+      "NO",
+      "NW"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "graubuenden.ch / engadin.com: von der Fuorcla Sesvenna ins untere Becken, dann schräg über einen Steilhang ins obere Gletscherbecken",
+      "url": "https://www.graubuenden.ch/de/touren/piz-sesvenna-ab-s-charl"
+     }
+    },
+    {
+     "name": "Blockgrat zum Gipfel (Skidepot bei P. 3079)",
+     "route": "Von S-charl",
+     "hoehe": [
+      3080,
+      3204
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "graubuenden.ch: Skidepot bei P. 3079, Blockgrat; camptocamp: die ersten Meter vom Gipfel 35–40°",
+      "url": "https://www.graubuenden.ch/de/touren/piz-sesvenna-ab-s-charl"
+     }
+    }
+   ]
+  },
+  {
+   "id": "schoentalspitze",
+   "name": "Schöntalspitze",
+   "quelle": {
+    "typ": "osm",
+    "relation": 20114298,
+    "name": "Schöntalspitze (3002 m)"
+   },
+   "ausgangspunkt": "Lüsens (Sellrain) durch das Schöntal",
+   "erwartet": [
+    {
+     "name": "Steiles Kar in der Nordostseite unter dem Gipfel bis zur Scharte P. 2950",
+     "route": "Aufstieg",
+     "hoehe": [
+      2800,
+      2950
+     ],
+     "steil": true,
+     "expo": [
+      "NO",
+      "N",
+      "O"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: um 2800 m in ein kleines Kar auf der NO-Seite, dessen steile Hänge bis zur Scharte P. 2950; almenrausch.at: steiler Nordosthang in Spitzkehren",
+      "url": "https://www.camptocamp.org/routes/47289"
+     }
+    },
+    {
+     "name": "Schöntal, ziemlich steil, ostseitig",
+     "route": "Aufstieg",
+     "hoehe": [
+      2000,
+      2550
+     ],
+     "steil": true,
+     "expo": [
+      "O",
+      "NO",
+      "SO"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: das ziemlich steile Schöntal hinauf (Ostseite), Vorsicht vor Abgängen aus den Wänden darüber",
+      "url": "https://www.camptocamp.org/routes/47289"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hoher-riffler",
+   "name": "Hoher Riffler",
+   "quelle": {
+    "typ": "gpx",
+    "url": "https://www.splitboarding.eu/gpx/hoher_riffler.gpx",
+    "seite": "https://www.splitboarding.eu/de/touren/hoher-riffler/"
+   },
+   "ausgangspunkt": "Tuxer Fernerhaus (Gletscherbahn Hintertux)",
+   "erwartet": [
+    {
+     "name": "Steile Querung im Bereich der Reste des Schwarzbrunnerkeeses",
+     "route": "Aufstieg",
+     "hoehe": [
+      2800,
+      3050
+     ],
+     "steil": true,
+     "expo": [
+      "W",
+      "NW",
+      "N"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "bergsteigen.com: im Bereich der Reste des Schwarzbrunnerkeeses einmal recht steil den Hang queren, unter die Westabbrüche; Ausrichtung N, W, NW",
+      "url": "https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/"
+     }
+    },
+    {
+     "name": "Steil links der Felsen in den Sattel",
+     "route": "Aufstieg",
+     "hoehe": [
+      3000,
+      3165
+     ],
+     "steil": true,
+     "expo": [
+      "W",
+      "NW",
+      "N"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "bergsteigen.com: links der Felsen steil in einen Sattel; hdsports.org: vom Sattel die letzten rund 70 Hm sanft zum Gipfel",
+      "url": "https://www.bergsteigen.com/touren/skitour/hoher-riffler-hintertux-zillertal/"
+     }
+    }
+   ]
+  },
+  {
+   "id": "torhelm",
+   "name": "Torhelm",
+   "quelle": {
+    "typ": "camptocamp",
+    "route": 1163555
+   },
+   "ausgangspunkt": "Gasthaus Kühle Rast an der Gerlosstraße",
+   "erwartet": [
+    {
+     "name": "Rücken nach WSW mit kurzen steilen Passagen",
+     "route": "Aufstieg",
+     "hoehe": [
+      2040,
+      2260
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: über den Rücken Richtung WSW zum Torhelm (einige kurze steile Passagen) bis zur Verflachung auf 2260 m",
+      "url": "https://www.camptocamp.org/routes/1163555"
+     }
+    },
+    {
+     "name": "Schmaler Grat zum Vorgipfel und Gipfel",
+     "route": "Aufstieg",
+     "hoehe": [
+      2260,
+      2460
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "camptocamp: ein schmaler Grat führt zum Vorgipfel und zum Gipfel; bergwelten.com: kurzer, steilerer Gipfelaufschwung",
+      "url": "https://www.camptocamp.org/routes/1163555"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rastkogel",
+   "name": "Rastkogel",
+   "quelle": {
+    "typ": "gpx",
+    "url": "https://www.splitboarding.eu/gpx/rastkogel-hochfuegen_1.gpx",
+    "seite": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+   },
+   "ausgangspunkt": "Bergstation Hoarbergjochlift (Tux/Rastkogelbahnen), Abfahrt Richtung Hochfügen (Annahme, bitte bestätigen)",
+   "erwartet": [
+    {
+     "name": "Sehr steiler Gipfelhang, oberste 40–50 Hm",
+     "route": "Aufstieg",
+     "hoehe": [
+      2700,
+      2762
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "splitboarding.eu: die obersten 40–50 Höhenmeter sind ein sehr steiler Hang; bergwelten.com: steiler Gipfelhang",
+      "url": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+     }
+    },
+    {
+     "name": "Steile Flanke vom Gipfel nach Ostnordost",
+     "route": "Abfahrt",
+     "hoehe": [
+      2650,
+      2762
+     ],
+     "steil": true,
+     "expo": [
+      "O",
+      "NO"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "splitboarding.eu: vom Gipfel eine steile Flanke Richtung Ostnordost, nach 50–100 Hm links zur Sidanalm; bergwelten.com: Ostflanke als Schlüsselstelle",
+      "url": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+     }
+    }
+   ]
+  }
+ ]
+}
