@@ -22,7 +22,8 @@ const LAGEN = {
 };
 
 const near = (a, b) => { const i = ALL.indexOf(a), j = ALL.indexOf(b); const d = Math.abs(i - j) % 8; return Math.min(d, 8 - d) <= 1; };
-const pickRoutes = (t, sel) => t.routes.filter(r => !r.mirror && (sel === "up" || sel === "down" ? r.kind === sel : r.name.includes(sel)));
+// route: Teil des Routennamens oder Liste davon (eingebaute und neu gerechnete Touren heißen verschieden)
+const pickRoutes = (t, sel) => t.routes.filter(r => !r.mirror && [].concat(sel).some(x => x === "up" || x === "down" ? r.kind === x : r.name.includes(x)));
 const res = [];
 let fail = 0, ok = 0, offen = 0, known = 0;
 
@@ -34,7 +35,7 @@ function check(t, data, label) {
   // Erwartete Stellen
   for (const s of t.erwartet || []) {
     const routes = pickRoutes(data, s.route);
-    const e = { name: s.name, route: s.route, hoehe: s.hoehe, erwartet: s.steil ? `steil${s.expo ? " (" + s.expo.join("/") + ")" : ""}` : "nicht kritisch", status: s.status, quelle: s.quelle };
+    const e = { name: s.name, route: [].concat(s.route).join(" / "), hoehe: s.hoehe, erwartet: s.steil ? `steil${s.expo ? " (" + s.expo.join("/") + ")" : ""}` : "nicht kritisch", status: s.status, quelle: s.quelle };
     if (!routes.length) { e.ergebnis = "offen"; e.text = `Route „${s.route}“ fehlt in den Daten`; out.punkte.push(e); offen++; continue; }
     const hits = [];
     for (const r of routes) {

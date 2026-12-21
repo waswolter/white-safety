@@ -30,11 +30,11 @@ node pruefsatz/bauen.mjs [tour-id]         # Routen mit tour.js neu rechnen (bra
 
 In `touren.json` je Tour:
 
-- `quelle`: woher die Route kommt: `{"typ":"swisstopo","gipfel":…,"ids":[…]}` (Skitourenrouten swisstopo), `{"typ":"osm","relation":…}` (OpenStreetMap-Relation) oder `{"typ":"gpx","datei":"gpx/name.gpx"}` (eigene Spur, Datei in `pruefsatz/gpx/`).
+- `quelle`: woher die Route kommt: `{"typ":"swisstopo","gipfel":…,"ids":[…]}` (Skitourenrouten swisstopo), `{"typ":"osm","relation":…}` (OpenStreetMap-Relation), `{"typ":"camptocamp","route":…}` (Linie einer camptocamp-Route, CC BY-SA) oder `{"typ":"gpx","datei":"gpx/name.gpx"}` (eigene Spur, Datei in `pruefsatz/gpx/`).
 - `erwartet`: Liste der Stellen mit `route` (Teil des Routennamens), `hoehe` [von, bis], `steil` (true = muss markiert werden, false = darf nicht markiert werden), optional `expo`, dazu `quelle` (Text und Link) und `status` (`quelle` = aus offener Quelle, `ben` = aus eigener Erfahrung).
 
 ## Grenzen
 
-- Die Schlüsselstellen stammen aus offenen Tourenbeschreibungen. Die meisten nennen keine Gradzahl, deshalb prüft der Prüfsatz „über 30° und richtige Exposition“, nicht eine genaue Steilheit.
+- Die Schlüsselstellen stammen aus offenen Tourenbeschreibungen (vor allem camptocamp.org, dazu Tourismus- und Tourenportale). Die meisten nennen keine Gradzahl, deshalb prüft der Prüfsatz „über 30° und richtige Exposition“, nicht eine genaue Steilheit.
 - Gegen die swisstopo-Hangneigungsklassen wird nicht eigens geprüft, weil die App sie selbst verwendet; das wäre ein Zirkelschluss.
 - Neu gerechnete Punkte hängen auch an den aktuellen Daten von OpenStreetMap und swisstopo. Ändert sich dort etwas, kann eine Stelle kippen, ohne dass die App geändert wurde.
