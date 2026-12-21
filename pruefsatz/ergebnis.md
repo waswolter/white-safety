@@ -1,6 +1,6 @@
 # Prüfsatz – Ergebnis
 
-Stand: 2026-12-21 · 72 ok, 0 neue Abweichungen, 2 bekannte Abweichungen, 1 offen
+Stand: 2026-12-21 · 78 ok, 0 neue Abweichungen, 2 bekannte Abweichungen, 0 offen
 
 Lage für die Schlüsselstellen: Altschnee in allen Expositionen und Höhen (jede Stelle über 30° zählt).
 
@@ -93,6 +93,9 @@ Lage für die Schlüsselstellen: Altschnee in allen Expositionen und Höhen (jed
 | ✓ | Rücken nach WSW mit kurzen steilen Passagen | Aufstieg | 2040–2260 m | steil | markiert: 47° N darüber auf 2041 m | [camptocamp: über den Rücken Richtung WSW zum Torhelm (einige kurze steile Passagen) bis zur Verflachung auf 2260 m](https://www.camptocamp.org/routes/1163555) |
 | ✓ | Schmaler Grat zum Vorgipfel und Gipfel | Aufstieg | 2260–2460 m | steil | markiert: 41° SO Spur auf 2382 m | [camptocamp: ein schmaler Grat führt zum Vorgipfel und zum Gipfel; bergwelten.com: kurzer, steilerer Gipfelaufschwung](https://www.camptocamp.org/routes/1163555) |
 
-## Rastkogel – fehlt
+## Rastkogel – Auswertung wie neue Tour (tour.js)
 
-? Noch keine Route: Keine Skitour-Linie in OpenStreetMap und keine Skitour auf camptocamp; GPX von Ben nötig. Bekannt aus bergwelten.com: Ostflanke als Schlüsselstelle, steiler Südost-Gipfelhang.
+| | Stelle | Route | Höhe | erwartet | App | Quelle |
+|---|---|---|---|---|---|---|
+| ✓ | Sehr steiler Gipfelhang, oberste 40–50 Hm | Aufstieg | 2700–2762 m | steil | markiert: 43° SO Spur auf 2716 m | [splitboarding.eu: die obersten 40–50 Höhenmeter sind ein sehr steiler Hang; bergwelten.com: steiler Gipfelhang](https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/) |
+| ✓ | Steile Flanke vom Gipfel nach Ostnordost | Abfahrt | 2650–2762 m | steil (O/NO) | markiert: 43° O Spur auf 2713 m | [splitboarding.eu: vom Gipfel eine steile Flanke Richtung Ostnordost, nach 50–100 Hm links zur Sidanalm; bergwelten.com: Ostflanke als Schlüsselstelle](https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/) |

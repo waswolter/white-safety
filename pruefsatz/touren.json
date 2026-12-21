@@ -410,10 +410,46 @@
   {
    "id": "rastkogel",
    "name": "Rastkogel",
-   "quelle": null,
-   "ausgangspunkt": "offen: Hochfügen oder Tux?",
-   "fehlt": "Keine Skitour-Linie in OpenStreetMap und keine Skitour auf camptocamp; GPX von Ben nötig. Bekannt aus bergwelten.com: Ostflanke als Schlüsselstelle, steiler Südost-Gipfelhang.",
-   "erwartet": []
+   "quelle": {
+    "typ": "gpx",
+    "url": "https://www.splitboarding.eu/gpx/rastkogel-hochfuegen_1.gpx",
+    "seite": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+   },
+   "ausgangspunkt": "Bergstation Hoarbergjochlift (Tux/Rastkogelbahnen), Abfahrt Richtung Hochfügen (Annahme, bitte bestätigen)",
+   "erwartet": [
+    {
+     "name": "Sehr steiler Gipfelhang, oberste 40–50 Hm",
+     "route": "Aufstieg",
+     "hoehe": [
+      2700,
+      2762
+     ],
+     "steil": true,
+     "status": "quelle",
+     "quelle": {
+      "text": "splitboarding.eu: die obersten 40–50 Höhenmeter sind ein sehr steiler Hang; bergwelten.com: steiler Gipfelhang",
+      "url": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+     }
+    },
+    {
+     "name": "Steile Flanke vom Gipfel nach Ostnordost",
+     "route": "Abfahrt",
+     "hoehe": [
+      2650,
+      2762
+     ],
+     "steil": true,
+     "expo": [
+      "O",
+      "NO"
+     ],
+     "status": "quelle",
+     "quelle": {
+      "text": "splitboarding.eu: vom Gipfel eine steile Flanke Richtung Ostnordost, nach 50–100 Hm links zur Sidanalm; bergwelten.com: Ostflanke als Schlüsselstelle",
+      "url": "https://www.splitboarding.eu/en/routes/rastkogel-hochfuegen/"
+     }
+    }
+   ]
   }
  ]
 }
